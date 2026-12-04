@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>2003 NGO Market — Low-fi mockup</title>
+  <style>
+    :root {
+      --bg: #f7f7f4;
+      --card: #eef2ea;
+      --ink: #1a1a1a;
+      --muted: #3d3d3d;
+      --accent: #2f6b52;
+      --chrome: #ecece8;
+      --target: 48px;
+      --font: 18px;
+    }
+    body.contrast {
+      --bg: #000;
+      --card: #111;
+      --ink: #fff;
+      --muted: #f0f0f0;
+      --accent: #7dffb2;
+      --chrome: #222;
+    }
+    body.large { --font: 22px; --target: 56px; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font: var(--font)/1.4 system-ui, Segoe UI, sans-serif;
+      background: #d8d8d4;
+      color: var(--ink);
+    }
+    h1, h2, p { margin: 0; }
+    .page {
+      max-width: 1100px;
+      margin: 24px auto;
+      padding: 16px;
+    }
+    .note {
+      background: #fffbe6;
+      border: 1px solid #e6d89c;
+      padding: 12px 16px;
+      margin-bottom: 20px;
+      color: #222;
+    }
+    .phones {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 20px;
+    }
+    .phone {
+      background: var(--bg);
+      border: 2px solid #999;
+      border-radius: 24px;
+      overflow: hidden;
+      min-height: 720px;
+      display: flex;
+      flex-direction: column;
+    }
+    .phone header {
+      padding: 16px;
+      display: grid;
+      gap: 10px;
+    }
+    .search, .chip, .btn, .nav button, .fab {
+      min-height: var(--target);
+      border-radius: 10px;
+      border: 1px solid #bbb;
+      background: var(--chrome);
+      color: var(--ink);
+      font: inherit;
+      padding: 10px 12px;
+    }
+    .chip-row, .nav, .toggles { display: flex; gap: 8px; flex-wrap: wrap; }
+    .chip, .toggles button { flex: 1; }
+    .list { padding: 0 16px 16px; display: grid; gap: 12px; flex: 1; }
+    .card {
+      display: grid;
+      grid-template-columns: 88px 1fr;
+      gap: 12px;
+      background: var(--card);
+      border-radius: 12px;
+      padding: 10px;
+      align-items: center;
+      min-height: 100px;
+    }
+    .card img, .hero img, .product-hero img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: 8px;
+      display: block;
+      background: #ccc;
+    }
+    .card img { width: 88px; height: 88px; }
+    .hero { height: 150px; margin: 0 16px; border-radius: 12px; overflow: hidden; }
+    .product-hero { height: 220px; margin: 0 16px; border-radius: 12px; overflow: hidden; }
+    .meta { display: grid; gap: 4px; }
+    .meta strong { font-size: 1.05em; }
+    .meta span { color: var(--muted); font-size: 0.92em; }
+    .content { padding: 16px; display: grid; gap: 12px; }
+    .btn.primary {
+      background: var(--accent);
+      color: #fff;
+      border-color: transparent;
+      font-weight: 700;
+    }
+    body.contrast .btn.primary { color: #000; }
+    .nav {
+      margin-top: auto;
+      padding: 8px;
+      background: var(--chrome);
+      border-top: 1px solid #bbb;
+    }
+    .nav button { flex: 1; font-size: 0.72em; }
+    .nav button.active { outline: 3px solid var(--accent); }
+    .stage { position: relative; flex: 1; display: flex; flex-direction: column; }
+    .fab {
+      position: absolute;
+      right: 16px;
+      bottom: 84px;
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      font-weight: 800;
+    }
+    body.contrast .fab { color: #000; }
+    .qr {
+      height: 160px;
+      margin: 0 16px;
+      border-radius: 12px;
+      background:
+        linear-gradient(#333 1px, transparent 1px) 0 0 / 12px 12px,
+        linear-gradient(90deg, #333 1px, transparent 1px) 0 0 / 12px 12px,
+        #eee;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+    }
+    body.contrast .qr { background: #222; color: #fff; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="note">
+      <strong>Free low-fi mockup</strong> for 2003 NGO (English web app). Photos are free Unsplash placeholders.
+      Use toggles to preview Large text / High contrast. Figma wireframes:
+      <a href="https://www.figma.com/design/eoQkl3jzWg89G5xND8InZq">open Figma file</a>
+    </div>
+    <div class="toggles" style="margin-bottom:16px">
+      <button type="button" id="largeBtn" aria-pressed="false">Aa Large text</button>
+      <button type="button" id="contrastBtn" aria-pressed="false">High contrast</button>
+    </div>
+    <div class="phones">
+      <!-- Shop list -->
+      <section class="phone" aria-label="Shop list screen">
+        <header>
+          <h1>2003 NGO Market</h1>
+          <input class="search" type="search" placeholder="Search shops or products" aria-label="Search shops or products" />
+        </header>
+        <div class="stage">
+          <div class="list">
+            <article class="card">
+              <img src="https://images.unsplash.com/photo-1452860606245-08befc0ff44b?w=200&h=200&fit=crop" alt="Handmade craft workspace" />
+              <div class="meta">
+                <strong>Mei's Upcycle Studio</strong>
+                <span>Retired maker. Turns waste into gifts. Large-print friendly shop.</span>
+              </div>
+            </article>
+            <article class="card">
+              <img src="https://images.unsplash.com/photo-1488459716781-31db52582fe9?w=200&h=200&fit=crop" alt="Fresh vegetables at a market" />
+              <div class="meta">
+                <strong>Green Basket Farm</strong>
+                <span>Family farm. Seasonal fruit &amp; veg from the neighborhood.</span>
+              </div>
+            </article>
+            <article class="card">
+              <img src="https://images.unsplash.com/photo-1509440159596-0249088772ff?w=200&h=200&fit=crop" alt="Fresh baked bread" />
+              <div class="meta">
+                <strong>Sunrise Bakery Corner</strong>
+                <span>Fresh bread &amp; cakes. Same-day pickup windows.</span>
+              </div>
+            </article>
+            <article class="card">
+              <img src="https://images.unsplash.com/photo-1514228742587-6b1558fcc036?w=200&h=200&fit=crop" alt="Handmade ceramic mugs" />
+              <div class="meta">
+                <strong>Happy Mug Workshop</strong>
+                <span>Handmade cups &amp; festive gifts by community artisans.</span>
+              </div>
+            </article>
+          </div>
+          <button class="fab" type="button" aria-label="Open AI shopping assistant">AI</button>
+          <nav class="nav" aria-label="Primary">
+            <button type="button" class="active">Shop list</button>
+            <button type="button">Categories</button>
+            <button type="button">Promotion</button>
+            <button type="button">Cart</button>
+            <button type="button">Account</button>
+          </nav>
+        </div>
+      </section>
+
+      <!-- Shop page -->
+      <section class="phone" aria-label="Shop page screen">
+        <div class="hero">
+          <img src="https://images.unsplash.com/photo-1452860606245-08befc0ff44b?w=800&h=400&fit=crop" alt="Mei's workshop banner" />
+        </div>
+        <div class="content">
+          <h2>Mei's Upcycle Studio</h2>
+          <p>I am Mei, 68. I remake discarded fabric and jars into useful gifts so nothing is wasted. Please use Large text mode if you need it — I do too.</p>
+          <div class="chip-row">
+            <button class="chip" type="button">Sort</button>
+            <button class="chip" type="button">Type</button>
+            <button class="chip" type="button">Price</button>
+            <button class="chip" type="button">Promo</button>
+          </div>
+        </div>
+        <div class="list">
+          <article class="card">
+            <img src="https://images.unsplash.com/photo-1590874103328-eac38a683ce7?w=200&h=200&fit=crop" alt="Patchwork tote bag" />
+            <div class="meta"><strong>Patchwork tote</strong><span>Handmade · HK$80 · In stock</span></div>
+          </article>
+          <article class="card">
+            <img src="https://images.unsplash.com/photo-1603006905003-be475563bc59?w=200&h=200&fit=crop" alt="Candle jars" />
+            <div class="meta"><strong>Jar candle set</strong><span>Upcycled · HK$65 · Promo</span></div>
+          </article>
+        </div>
+        <div class="stage">
+          <button class="fab" type="button" aria-label="Open AI shopping assistant">AI</button>
+          <nav class="nav" aria-label="Primary">
+            <button type="button" class="active">Shop list</button>
+            <button type="button">Categories</button>
+            <button type="button">Promotion</button>
+            <button type="button">Cart</button>
+            <button type="button">Account</button>
+          </nav>
+        </div>
+      </section>
+
+      <!-- Product + checkout -->
+      <section class="phone" aria-label="Product and checkout">
+        <div class="product-hero">
+          <img src="https://images.unsplash.com/photo-1590874103328-eac38a683ce7?w=800&h=600&fit=crop" alt="Patchwork tote product" />
+        </div>
+        <div class="content">
+          <h2>Patchwork tote</h2>
+          <p><strong>HK$80</strong> · Stock: 6 · Tags: Handmade, Gift, Upcycled</p>
+          <p>Sturdy tote sewn from leftover fabric. Good for market days.</p>
+          <button class="btn" type="button">Ratings &amp; comments</button>
+          <button class="btn primary" type="button">Add to cart</button>
+          <h2>Checkout</h2>
+          <button class="btn" type="button">Self-pickup</button>
+          <button class="btn" type="button">Seller delivery (contact + address)</button>
+          <p><strong>Order ref: NGO-1042</strong> · Total HK$80</p>
+        </div>
+        <div class="qr" role="img" aria-label="Payment QR placeholder">PayMe / FPS / Alipay QR</div>
+        <div class="content">
+          <p>Put <strong>NGO-1042</strong> in the transfer note, then upload your receipt for seller confirmation.</p>
+          <button class="btn primary" type="button">Upload payment receipt</button>
+        </div>
+      </section>
+    </div>
+  </div>
+  <script>
+    const largeBtn = document.getElementById('largeBtn');
+    const contrastBtn = document.getElementById('contrastBtn');
+    largeBtn.addEventListener('click', () => {
+      const on = document.body.classList.toggle('large');
+      largeBtn.setAttribute('aria-pressed', String(on));
+    });
+    contrastBtn.addEventListener('click', () => {
+      const on = document.body.classList.toggle('contrast');
+      contrastBtn.setAttribute('aria-pressed', String(on));
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>2003 NGO Market</title>
+  <link rel="stylesheet" href="./styles.css?v=9" />
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="demo-bar">
+    <label class="page-jump">Review page
+      <select id="page-jump"></select>
+    </label>
+    <div class="view-switch" role="group" aria-label="Preview device">
+      <button type="button" id="view-mobile">Mobile</button>
+      <button type="button" id="view-desktop">PC</button>
+    </div>
+    <div class="look-switch" role="group" aria-label="Shop list style">
+      <span class="look-caption">Shop list style</span>
+      <button type="button" data-look="paper">Paper</button>
+      <button type="button" data-look="studio">Studio</button>
+      <button type="button" data-look="mosaic">Mosaic</button>
+      <button type="button" data-look="poster">Poster</button>
+    </div>
+  </div>
+  <div class="stage">
+    <div id="shell" class="device">
+      <div class="phone-status" aria-hidden="true">
+        <span>9:41</span>
+        <span class="island"></span>
+        <span>5G</span>
+      </div>
+      <div class="browser-chrome" aria-hidden="true">
+        <span class="dots"><i></i><i></i><i></i></span>
+        <span class="url" id="fake-url">2003.market</span>
+      </div>
+      <div class="device-screen">
+        <div id="app"></div>
+      </div>
+      <div class="home-bar" aria-hidden="true"></div>
+    </div>
+  </div>
+  <div id="live" class="live" role="status" aria-live="polite"></div>
+  <script type="module" src="./app.js?v=9"></script>
+</body>
+</html>

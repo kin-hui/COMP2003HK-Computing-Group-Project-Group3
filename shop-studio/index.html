@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Cache-Control" content="no-store" />
+    <title>Neighbour Studio: 2003 NGO</title>
+    <meta name="description" content="Create a modern neighbourhood storefront by layout architecture or product category, with stock, pickup/delivery, and direct QR payment built in." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="studio.css?v=30" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="bar">
+      <div class="bar-start">
+        <p class="brand">Neighbour Studio <span class="brand-badge">2003 NGO</span></p>
+        <nav id="nav" class="nav" aria-label="Workspace"></nav>
+      </div>
+      <div class="tools">
+        <div class="seg" role="group" aria-label="Workspace role">
+          <button type="button" id="role-owner" aria-pressed="true">Seller</button>
+          <button type="button" id="role-ngo" aria-pressed="false">NGO Admin</button>
+        </div>
+        <details class="a11y-menu">
+          <summary aria-label="Text size and contrast options">Aa</summary>
+          <div class="a11y-pop">
+            <div class="seg" role="group" aria-label="Text size">
+              <button type="button" id="font-sm" aria-pressed="false">A-</button>
+              <button type="button" id="font-md" aria-pressed="true">A</button>
+              <button type="button" id="font-lg" aria-pressed="false">A+</button>
+            </div>
+            <button type="button" id="contrast" aria-pressed="false">High contrast</button>
+            <a class="a11y-link" href="../web/index.html">Earlier mall demo ↗</a>
+          </div>
+        </details>
+      </div>
+    </header>
+    <p id="status" class="visually-hidden" role="status"></p>
+    <div class="app">
+      <main id="main" class="workspace" tabindex="-1"></main>
+    </div>
+    <footer class="studio-footer">
+      <p>2003 NGO Neighbourhood Storefront Builder. Zero platform fees. Direct seller PayMe, Personal FPS, and AlipayHK settlement.</p>
+    </footer>
+    <dialog id="inspect-dialog" class="inspect-dialog" closedby="any" aria-labelledby="modal-title"></dialog>
+    <noscript>
+      <p>Turn on JavaScript to use the sample studio. Nothing is saved either way.</p>
+    </noscript>
+    <script type="module" src="studio.js?v=30"></script>
+  </body>
+</html>

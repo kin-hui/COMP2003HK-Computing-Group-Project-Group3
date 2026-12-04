@@ -1,0 +1,167 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 680" role="img" aria-label="Fresh organic produce in a bamboo and forest-green delivery basket on an angled green podium">
+  <defs>
+    <linearGradient id="bgWall" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f3f4ef"/>
+      <stop offset="0.65" stop-color="#eef0e9"/>
+      <stop offset="1" stop-color="#e5e8df"/>
+    </linearGradient>
+    <linearGradient id="podiumTop" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#9ab072"/>
+      <stop offset="1" stop-color="#7c9354"/>
+    </linearGradient>
+    <linearGradient id="podiumFront" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c4d3a7"/>
+      <stop offset="1" stop-color="#a9bc86"/>
+    </linearGradient>
+    <linearGradient id="basketBody" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#1e3523"/>
+      <stop offset="0.28" stop-color="#33543a"/>
+      <stop offset="0.62" stop-color="#29462f"/>
+      <stop offset="1" stop-color="#142618"/>
+    </linearGradient>
+    <linearGradient id="bambooRim" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#b89466"/>
+      <stop offset="0.3" stop-color="#e5c79c"/>
+      <stop offset="0.55" stop-color="#f3dec0"/>
+      <stop offset="0.82" stop-color="#caa679"/>
+      <stop offset="1" stop-color="#9c7a4e"/>
+    </linearGradient>
+    <linearGradient id="bambooHandle" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e8cda4"/>
+      <stop offset="0.5" stop-color="#d2b082"/>
+      <stop offset="1" stop-color="#9f7c50"/>
+    </linearGradient>
+    <radialGradient id="pineBody" cx="40%" cy="40%" r="60%">
+      <stop offset="0" stop-color="#f5b841"/>
+      <stop offset="0.55" stop-color="#d97724"/>
+      <stop offset="1" stop-color="#7c3311"/>
+    </radialGradient>
+    <linearGradient id="avoDark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3f6a34"/>
+      <stop offset="0.5" stop-color="#24421e"/>
+      <stop offset="1" stop-color="#132610"/>
+    </linearGradient>
+    <linearGradient id="avoFlesh" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f6f598"/>
+      <stop offset="0.6" stop-color="#c5d95b"/>
+      <stop offset="1" stop-color="#6ca135"/>
+    </linearGradient>
+    <radialGradient id="berryRed" cx="35%" cy="30%" r="65%">
+      <stop offset="0" stop-color="#ff6b6b"/>
+      <stop offset="0.45" stop-color="#dc2626"/>
+      <stop offset="1" stop-color="#7f1d1d"/>
+    </radialGradient>
+    <radialGradient id="grapeGreen" cx="35%" cy="30%" r="65%">
+      <stop offset="0" stop-color="#eef799"/>
+      <stop offset="0.55" stop-color="#a3c940"/>
+      <stop offset="1" stop-color="#5d7c1e"/>
+    </radialGradient>
+    <radialGradient id="basketShadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#162412" stop-opacity="0.48"/>
+      <stop offset="0.65" stop-color="#2c3e21" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#2c3e21" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Soft studio backdrop -->
+  <rect width="1200" height="680" fill="url(#bgWall)"/>
+
+  <!-- Isometric green podium on the right (matching Local theme screenshot) -->
+  <polygon points="480,535 1200,225 1200,680 480,680" fill="url(#podiumTop)"/>
+  <polygon points="480,535 615,680 480,680" fill="url(#podiumFront)"/>
+  <line x1="480" y1="535" x2="1200" y2="225" stroke="#b5c790" stroke-width="2"/>
+
+  <!-- Soft contact shadow under basket -->
+  <ellipse cx="790" cy="548" rx="250" ry="58" fill="url(#basketShadow)"/>
+
+  <!-- Back rim of bamboo basket -->
+  <ellipse cx="790" cy="360" rx="226" ry="66" fill="#5e462b" stroke="url(#bambooRim)" stroke-width="16"/>
+  <ellipse cx="790" cy="366" rx="212" ry="56" fill="#231c14"/>
+
+  <!-- PRODUCE INSIDE BASKET -->
+  <!-- Green grapes cluster (back center-left) -->
+  <g>
+    <circle cx="755" cy="275" r="20" fill="url(#grapeGreen)"/>
+    <circle cx="782" cy="265" r="21" fill="url(#grapeGreen)"/>
+    <circle cx="808" cy="278" r="19" fill="url(#grapeGreen)"/>
+    <circle cx="742" cy="300" r="20" fill="url(#grapeGreen)"/>
+    <circle cx="770" cy="296" r="22" fill="url(#grapeGreen)"/>
+    <circle cx="798" cy="302" r="20" fill="url(#grapeGreen)"/>
+    <circle cx="758" cy="322" r="21" fill="url(#grapeGreen)"/>
+    <circle cx="786" cy="324" r="20" fill="url(#grapeGreen)"/>
+    <!-- Yellow mango / citrus behind avocado -->
+    <ellipse cx="855" cy="302" rx="48" ry="34" fill="#facc15" transform="rotate(-14 855 302)"/>
+  </g>
+
+  <!-- Strawberries (right side of basket) -->
+  <g>
+    <path d="M895 290 C925 288 942 315 928 348 C916 374 892 376 878 352 C864 326 872 292 895 290 Z" fill="url(#berryRed)"/>
+    <path d="M948 310 C978 308 994 338 976 372 C962 396 936 396 924 372 C910 344 922 312 948 310 Z" fill="url(#berryRed)"/>
+    <path d="M865 338 C894 336 910 364 894 394 C880 416 856 416 844 394 C832 368 842 340 865 338 Z" fill="url(#berryRed)"/>
+    <!-- Strawberry seeds -->
+    <g fill="#fde68a" opacity="0.85">
+      <circle cx="895" cy="316" r="2"/><circle cx="910" cy="322" r="2"/><circle cx="888" cy="334" r="2"/><circle cx="904" cy="340" r="2"/><circle cx="916" cy="336" r="2"/>
+      <circle cx="946" cy="336" r="2"/><circle cx="962" cy="342" r="2"/><circle cx="940" cy="356" r="2"/><circle cx="956" cy="360" r="2"/><circle cx="968" cy="354" r="2"/>
+      <circle cx="866" cy="360" r="2"/><circle cx="880" cy="366" r="2"/><circle cx="860" cy="378" r="2"/><circle cx="876" cy="382" r="2"/>
+    </g>
+    <!-- Green leafy tops -->
+    <path d="M880 294 L900 278 L908 296 L924 286 L914 304 Z" fill="#2f6f31"/>
+    <path d="M934 314 L954 298 L962 316 L978 306 L968 324 Z" fill="#2f6f31"/>
+  </g>
+
+  <!-- Halved bright green fruit / mango slice & basil leaves -->
+  <ellipse cx="835" cy="365" rx="58" ry="34" fill="url(#avoFlesh)" transform="rotate(18 835 365)"/>
+  <path d="M815 375 C855 348 910 358 935 395 C895 415 840 408 815 375 Z" fill="#1e5622"/>
+
+  <!-- Whole textured dark-green Avocado (center) -->
+  <path d="M775 292 C805 290 832 332 830 378 C828 416 798 434 765 432 C732 430 708 404 712 366 C716 324 748 294 775 292 Z" fill="url(#avoDark)"/>
+  <ellipse cx="758" cy="348" rx="18" ry="32" fill="#6b9659" opacity="0.32" transform="rotate(-14 758 348)"/>
+
+  <!-- Pineapple (left side of basket) -->
+  <!-- Pineapple spiky crown leaves -->
+  <g fill="#2d5a27">
+    <path d="M675 280 C650 210 610 175 580 165 C615 200 640 240 652 285 Z"/>
+    <path d="M685 275 C670 195 645 150 622 132 C645 178 660 225 668 278 Z" fill="#3b7032"/>
+    <path d="M698 275 C698 190 692 140 684 118 C684 170 684 222 682 276 Z" fill="#49843e"/>
+    <path d="M710 278 C725 198 742 152 760 132 C732 175 716 225 702 278 Z" fill="#35682d"/>
+    <path d="M720 284 C752 220 788 188 816 176 C774 205 745 242 714 286 Z" fill="#264d21"/>
+    <path d="M665 290 C625 248 582 232 552 232 C595 252 632 272 658 296 Z" fill="#3f7636"/>
+    <path d="M725 292 C768 255 808 245 836 248 C792 262 758 278 722 298 Z" fill="#3f7636"/>
+  </g>
+  <!-- Pineapple golden body -->
+  <ellipse cx="690" cy="362" rx="76" ry="72" fill="url(#pineBody)"/>
+  <!-- Pineapple diamond crosshatch texture -->
+  <g stroke="#5c240a" stroke-width="2.2" opacity="0.55">
+    <line x1="635" y1="315" x2="735" y2="415"/>
+    <line x1="655" y1="298" x2="755" y2="398"/>
+    <line x1="618" y1="338" x2="712" y2="428"/>
+    <line x1="742" y1="315" x2="642" y2="415"/>
+    <line x1="722" y1="298" x2="622" y2="398"/>
+    <line x1="758" y1="338" x2="664" y2="428"/>
+  </g>
+  <!-- Pineapple eye highlights -->
+  <g fill="#fde047" opacity="0.75">
+    <circle cx="668" cy="336" r="3.5"/><circle cx="692" cy="336" r="3.5"/><circle cx="716" cy="336" r="3.5"/>
+    <circle cx="654" cy="358" r="3.5"/><circle cx="680" cy="358" r="3.5"/><circle cx="704" cy="358" r="3.5"/><circle cx="728" cy="358" r="3.5"/>
+    <circle cx="668" cy="382" r="3.5"/><circle cx="692" cy="382" r="3.5"/><circle cx="716" cy="382" r="3.5"/>
+  </g>
+
+  <!-- FRONT CYLINDER OF FOREST-GREEN BASKET -->
+  <path d="M564 362 C564 402 665 432 790 432 C915 432 1016 402 1016 362 L1006 492 C1006 538 910 572 790 572 C670 572 574 538 574 492 Z" fill="url(#basketBody)"/>
+
+  <!-- Front bamboo rim -->
+  <path d="M558 358 C558 400 662 432 790 432 C918 432 1022 400 1022 358 L1022 374 C1022 416 918 448 790 448 C662 448 558 416 558 374 Z" fill="url(#bambooRim)"/>
+
+  <!-- Arched Bamboo Handle -->
+  <path d="M562 415 C555 110 1025 110 1018 415" fill="none" stroke="url(#bambooHandle)" stroke-width="24" stroke-linecap="round"/>
+  <path d="M562 415 C555 110 1025 110 1018 415" fill="none" stroke="#fff7eb" stroke-width="4" stroke-linecap="round" opacity="0.45"/>
+  <!-- Handle brass/wood pivot pins -->
+  <ellipse cx="563" cy="414" rx="7" ry="12" fill="#3e2723"/>
+  <ellipse cx="1017" cy="414" rx="7" ry="12" fill="#3e2723"/>
+
+  <!-- Gold branding on basket front ("Local | DELIVERY BASKET") -->
+  <text x="695" y="512" fill="#94845a" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-weight="700" font-size="44">Local</text>
+  <line x1="825" y1="478" x2="825" y2="528" stroke="#94845a" stroke-width="1.5" opacity="0.75"/>
+  <text x="842" y="498" fill="#94845a" font-family="'Segoe UI', sans-serif" font-weight="600" font-size="13" letter-spacing="2">DELIVERY</text>
+  <text x="842" y="516" fill="#94845a" font-family="'Segoe UI', sans-serif" font-weight="600" font-size="13" letter-spacing="2">BASKET</text>
+</svg>

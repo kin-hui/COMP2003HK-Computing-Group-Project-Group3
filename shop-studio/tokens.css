@@ -1,0 +1,20 @@
+:root {
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.125rem; --text-xl: 1.266rem; --text-2xl: 1.424rem; --text-3xl: 1.602rem;
+  --text-display-s: 1.424rem; --text-display: 1.85rem; --text-section: 1.35rem; --text-title: 1.125rem; --text-lead: 1.04rem;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms; --dur-short: 240ms; --dur-long: 420ms;
+  --color-error: #b42318; --color-success: #0f766e;
+  --container: 88rem; --gutter: 1.75rem; --gap-columns: 1.75rem; --section-gap-s: 2.5rem; --section-gap: 3.75rem; --section-gap-l: 5rem;
+  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
+  --color-paper: #ffffff; --color-paper-2: #f5f6f8; --color-paper-3: #eef2ff;
+  --color-ink: #111318; --color-ink-2: #2f3542; --color-muted: #5c6472;
+  --color-rule: #e6e8ee;
+  --color-accent: #111318; --color-accent-ink: #ffffff; --color-focus: #2255e6;
+  --font-display: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  --font-outlier: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  --radius-card: 0.65rem; --radius-pill: 999px; --rule-hair: 1px; --shadow-card: 0 18px 44px rgb(15 23 42 / 0.06);
+  --tracking-display: -0.02em;
+  --display-weight: 600;
+}

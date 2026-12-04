@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 680" role="img" aria-label="Sunlit warm sand and terracotta boutique showcase">
+  <defs>
+    <linearGradient id="studioWall" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fdfbf7"/>
+      <stop offset="0.55" stop-color="#f7efe4"/>
+      <stop offset="1" stop-color="#ecdfd0"/>
+    </linearGradient>
+    <linearGradient id="plinthTop" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e8d8c5"/>
+      <stop offset="1" stop-color="#d2bca3"/>
+    </linearGradient>
+    <linearGradient id="plinthSide" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f3e9dc"/>
+      <stop offset="1" stop-color="#dfd0bc"/>
+    </linearGradient>
+    <linearGradient id="archBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e9c8aa"/>
+      <stop offset="1" stop-color="#d5ab85"/>
+    </linearGradient>
+    <linearGradient id="terracotta" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ea8c70"/>
+      <stop offset="0.55" stop-color="#cf6547"/>
+      <stop offset="1" stop-color="#9e4329"/>
+    </linearGradient>
+    <linearGradient id="ceramicCream" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#e5ddd0"/>
+      <stop offset="0.45" stop-color="#fffdf9"/>
+      <stop offset="1" stop-color="#c9beae"/>
+    </linearGradient>
+    <linearGradient id="sageGlass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#b4ccb9"/>
+      <stop offset="0.5" stop-color="#6e9677"/>
+      <stop offset="1" stop-color="#3f6448"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="680" fill="url(#studioWall)"/>
+  <!-- Sunbeam cast -->
+  <polygon points="420,0 1200,0 1200,520 260,520" fill="#ffffff" opacity="0.52"/>
+
+  <!-- Warm sunlit terracotta-sand arch backdrop on right -->
+  <path d="M620 520 L620 230 A190 190 0 0 1 1000 230 L1000 520 Z" fill="url(#archBg)"/>
+
+  <!-- Angled exhibition podium -->
+  <polygon points="460,520 1200,340 1200,680 460,680" fill="url(#plinthTop)"/>
+  <polygon points="460,520 590,680 460,680" fill="url(#plinthSide)"/>
+
+  <!-- Soft warm shadow ellipses -->
+  <ellipse cx="730" cy="515" rx="95" ry="20" fill="#8c6d53" opacity="0.24"/>
+  <ellipse cx="890" cy="495" rx="85" ry="18" fill="#8c6d53" opacity="0.26"/>
+
+  <!-- Tall sculptural ceramic vessel -->
+  <path d="M675 260 h110 c16 0 28 14 24 30 l-22 195 c-3 16 -18 28 -36 28 h-42 c-18 0 -33 -12 -36 -28 l-22 -195 c-4 -16 8 -30 24 -30 z" fill="url(#ceramicCream)"/>
+  <ellipse cx="730" cy="260" rx="55" ry="12" fill="#b8ab99"/>
+
+  <!-- Terracotta ribbed carafe -->
+  <circle cx="885" cy="415" r="76" fill="url(#terracotta)"/>
+  <rect x="858" y="295" width="54" height="58" rx="10" fill="url(#terracotta)"/>
+  <ellipse cx="885" cy="295" rx="27" ry="8" fill="#8c3720"/>
+
+  <!-- Sage botanical sphere & dried branch -->
+  <circle cx="635" cy="465" r="46" fill="url(#sageGlass)"/>
+  <path d="M730 258 C715 180 675 130 635 95" fill="none" stroke="#9e8468" stroke-width="5" stroke-linecap="round"/>
+  <path d="M730 258 C755 175 795 135 835 110" fill="none" stroke="#9e8468" stroke-width="5" stroke-linecap="round"/>
+  <ellipse cx="668" cy="145" rx="22" ry="10" fill="#b89f82" transform="rotate(-25 668 145)"/>
+  <ellipse cx="788" cy="150" rx="22" ry="10" fill="#b89f82" transform="rotate(25 788 150)"/>
+</svg>
