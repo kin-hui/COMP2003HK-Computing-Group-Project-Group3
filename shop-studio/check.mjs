@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
 import { THEMES, BUILTIN_PAGES, suggestTheme, slugifyShop, centsFromPrice, stockQty, sumCents } from "./studio.js";
+import {
+  FRAME_RECIPES,
+  THEME_SKINS_META,
+  normalizeFrameId,
+  pickSmartStartingFrame,
+  nextShuffleFrame,
+  applyThemeSkinOnly,
+  applyFrameChoice,
+  undoFrameChoice,
+} from "./modules/frames.js";
+import { ROLES, ORDER_STATUSES, createContractStore } from "../contracts/types-and-events.js";
 
+/* 1. Core studio helpers */
 assert.deepEqual([...THEMES], ["field", "bloom"]);
 assert.deepEqual(BUILTIN_PAGES, ["storefront", "stock", "checkout", "payment"]);
 assert.equal(suggestTheme("bold banner and product grid"), "field");
@@ -23,4 +35,124 @@ assert.equal(stockQty("-1"), null);
 assert.equal(stockQty("10000"), null);
 assert.equal(sumCents([{ qty: 2, cents: 8000 }]), 16000);
 
-console.log("shop-studio checks passed");
+/* 2. Decoupled Theme x 6 Phase-1 Frame Recipes */
+assert.equal(THEME_SKINS_META.length, 7);
+assert.equal(FRAME_RECIPES.length, 6);
+assert.equal(normalizeFrameId("rail"), "rail-shelf");
+assert.equal(normalizeFrameId("editorial"), "editorial-banner");
+
+const sampleShop = {
+  id: "s1",
+  skin: "water",
+  photoUrl: "blob:custom-cover",
+  design: { skin: "water", frame: "split-left", prevFrame: "", story: "Family kayak gear." },
+};
+// Theme change NEVER alters frame, cover photo, or story
+applyThemeSkinOnly(sampleShop, "nature");
+assert.equal(sampleShop.design.skin, "nature");
+assert.equal(sampleShop.design.frame, "split-left");
+assert.equal(sampleShop.photoUrl, "blob:custom-cover");
+assert.equal(sampleShop.design.story, "Family kayak gear.");
+
+// Frame change records prevFrame and Undo restores it cleanly
+applyFrameChoice(sampleShop, "editorial-story");
+assert.equal(sampleShop.design.frame, "editorial-story");
+assert.equal(sampleShop.design.prevFrame, "split-left");
+assert.equal(undoFrameChoice(sampleShop), true);
+assert.equal(sampleShop.design.frame, "split-left");
+
+// Smart starter avoids repeating already-used frames for the same theme
+const existingNatureShops = [
+  { design: { skin: "nature", frame: "split-left" } },
+  { design: { skin: "nature", frame: "split-right" } },
+  { design: { skin: "nature", frame: "editorial-banner" } },
+  { design: { skin: "nature", frame: "editorial-story" } },
+  { design: { skin: "nature", frame: "rail-shelf" } },
+];
+assert.equal(pickSmartStartingFrame("nature", existingNatureShops, () => 0), "catalog-first");
+
+// Non-repeating shuffle visits all 6 frames without repeats
+let cur = "split-left";
+let seen = [cur];
+const visited = new Set([cur]);
+for (let i = 0; i < 5; i++) {
+  const step = nextShuffleFrame(cur, seen, () => 0);
+  assert.notEqual(step.frame, cur);
+  assert.equal(visited.has(step.frame), false);
+  visited.add(step.frame);
+  cur = step.frame;
+  seen = step.seenFrames;
+}
+assert.equal(visited.size, 6);
+
+/* 3. Two-Shop Executable Integration Contract Test */
+const store = createContractStore([
+  { shopId: "shopA", slug: "trailharvest", products: [{ productId: "p1", cents: 14800, qty: 1 }] },
+  { shopId: "shopB", slug: "noirform", products: [{ productId: "p2", cents: 42000, qty: 3 }] },
+]);
+const buyer1 = { role: ROLES.CUSTOMER, userId: "cust1" };
+const buyer2 = { role: ROLES.CUSTOMER, userId: "cust2" };
+const sellerA = { role: ROLES.SELLER, userId: "sellA", shopId: "shopA" };
+const sellerB = { role: ROLES.SELLER, userId: "sellB", shopId: "shopB" };
+const ngoAdmin = { role: ROLES.NGO_ADMIN, userId: "ngo1" };
+
+// Last-unit race: buyer1 wins, retry is idempotent, buyer2 gets 409
+const order1 = store.createOrder(buyer1, { shopId: "shopA", productId: "p1", qty: 1, fulfilment: "pickup", idempotencyKey: "k1" });
+const order1Retry = store.createOrder(buyer1, { shopId: "shopA", productId: "p1", qty: 1, fulfilment: "pickup", idempotencyKey: "k1" });
+assert.equal(order1Retry.orderId, order1.orderId);
+assert.equal(store.getProduct("shopA", "p1").qty, 0);
+assert.throws(
+  () => store.createOrder(buyer2, { shopId: "shopA", productId: "p1", qty: 1, fulfilment: "pickup", idempotencyKey: "k2" }),
+  (err) => err.code === 409,
+);
+
+// Receipt upload is a claim (0 earnings); Seller B & NGO Admin get 403 on receipt, confirm, and report
+store.uploadReceipt(buyer1, order1.orderId, "receipt://shopA/img1.png");
+assert.equal(store.getSellerReport(sellerA, "shopA").earningsCents, 0);
+assert.throws(() => store.readReceipt(sellerB, order1.orderId), (err) => err.code === 403);
+assert.throws(() => store.readReceipt(ngoAdmin, order1.orderId), (err) => err.code === 403);
+assert.throws(() => store.confirmPayment(sellerB, order1.orderId), (err) => err.code === 403);
+assert.throws(() => store.confirmPayment(ngoAdmin, order1.orderId), (err) => err.code === 403);
+assert.throws(() => store.getSellerReport(ngoAdmin, "shopA"), (err) => err.code === 403);
+
+// Seller A confirms once; retry is idempotent (earnings once, notification once)
+const confirmed = store.confirmPayment(sellerA, order1.orderId);
+assert.equal(confirmed.status, ORDER_STATUSES.SELLER_CONFIRMED);
+store.confirmPayment(sellerA, order1.orderId);
+assert.deepEqual(store.getSellerReport(sellerA, "shopA"), {
+  shopId: "shopA",
+  confirmedOrders: 1,
+  unitsSold: 1,
+  earningsCents: 14800,
+});
+assert.equal(store.getNotifications().length, 1);
+
+// Rename slug keeps orders intact; removing shop makes old slug return null; abuse report leaks zero private fields
+store.renameShopSlug(ngoAdmin, "shopA", "greenfarm");
+assert.equal(store.resolveSlug("trailharvest"), null);
+assert.equal(store.resolveSlug("greenfarm").shopId, "shopA");
+assert.equal(store.getSellerReport(sellerA, "shopA").earningsCents, 14800);
+store.removeShop(ngoAdmin, "shopA");
+assert.equal(store.resolveSlug("greenfarm"), null);
+
+store.submitAbuseReport(buyer1, { shopId: "shopB", targetType: "listing", reason: "misleading", contentSnippet: "Check description" });
+const inbox = store.getNgoModerationInbox(ngoAdmin);
+assert.equal(inbox.length, 1);
+assert.equal("receiptRef" in inbox[0], false);
+assert.equal("orderId" in inbox[0], false);
+
+// Hardened contract checks: missing actorId rejected, distinct guests isolated, cross-shop idempotency isolated, detached clones
+assert.throws(
+  () => store.createOrder({ role: ROLES.CUSTOMER }, { shopId: "shopB", productId: "p2", qty: 1, fulfilment: "pickup", idempotencyKey: "g0" }),
+  (err) => err.code === 401,
+);
+const guest1 = { role: ROLES.CUSTOMER, userId: "guest-session-1" };
+const guest2 = { role: ROLES.CUSTOMER, userId: "guest-session-2" };
+const guestOrder = store.createOrder(guest1, { shopId: "shopB", productId: "p2", qty: 1, fulfilment: "pickup", idempotencyKey: "k-shared" });
+assert.throws(() => store.uploadReceipt(guest2, guestOrder.orderId, "receipt://spoof"), (err) => err.code === 403);
+guestOrder.totalCents = 0; // mutating returned clone must NOT corrupt internal store
+store.uploadReceipt(guest1, guestOrder.orderId, "receipt://guest1");
+store.confirmPayment(sellerB, guestOrder.orderId);
+assert.equal(store.getSellerReport(sellerB, "shopB").earningsCents, 42000);
+
+console.log("shop-studio checks passed (helpers + 6 frames + 2-shop contract)");

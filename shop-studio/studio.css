@@ -2140,3 +2140,156 @@ html.contrast dialog.inspect-dialog {
   box-shadow: none;
   border: 1px solid var(--line);
 }
+
+/* =========================================================
+   DECOUPLED 6 PHASE-1 FRAME RECIPES & CUSTOMIZER SAFETY UI
+   ========================================================= */
+.draft-banner {
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--subtle);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.frame-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+}
+
+.skin-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.swatch-dot {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line-strong);
+  flex-shrink: 0;
+}
+
+.about-story-text {
+  margin: var(--space-2) 0;
+  color: var(--t-ink, var(--ink));
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  max-width: 62ch;
+}
+
+.savor-grid.is-two-col {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.editorial-story-band {
+  margin: var(--space-4) var(--space-4) 0;
+  padding: var(--space-4);
+  border-radius: var(--radius);
+  background: var(--t-surface, var(--surface));
+  border: 1px solid var(--t-line, var(--line));
+}
+
+.editorial-story-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  margin: var(--space-4) var(--space-4) 0;
+}
+
+.editorial-story-card,
+.editorial-pickup-card {
+  padding: var(--space-4);
+  border-radius: var(--radius);
+  background: var(--t-surface, var(--surface));
+  border: 1px solid var(--t-line, var(--line));
+}
+
+.cover-fallback {
+  min-height: 14rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--t-tint, var(--t-bg, var(--subtle)));
+  border: 1px solid var(--t-line, var(--line));
+}
+
+.cover-fallback-badge {
+  font-weight: 600;
+  font-size: var(--text-lg);
+  color: var(--t-ink, var(--ink));
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--t-surface, var(--surface));
+  border: 1px solid var(--t-line, var(--line));
+}
+
+.rail-cover-wrap {
+  margin: 0 var(--space-4) var(--space-4);
+  border-radius: var(--radius);
+  overflow: hidden;
+  max-height: 14rem;
+}
+
+.rail-cover-wrap img {
+  width: 100%;
+  height: 14rem;
+  object-fit: cover;
+  display: block;
+}
+
+.catalog-intro-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.catalog-mini-cover {
+  width: 4.5rem;
+  height: 4.5rem;
+  min-height: 4.5rem;
+  overflow: hidden;
+  border-radius: var(--radius);
+  border: 1px solid var(--t-line, var(--line));
+  flex-shrink: 0;
+}
+
+.catalog-mini-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.catalog-mini-cover .cover-fallback-badge {
+  font-size: var(--text-xs);
+  padding: var(--space-1) var(--space-2);
+}
+
+.not-found-card {
+  max-width: 38rem;
+  margin: var(--space-6) auto;
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  display: grid;
+  gap: var(--space-3);
+}
+
+@media (max-width: 720px) {
+  .savor-grid.is-two-col,
+  .editorial-story-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .catalog-intro-wrap {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

@@ -1,22 +1,17 @@
 # AGENTS.md — COMP2003HK (2003 NGO Neighbourhood Shop Platform)
 
 > **For every teammate's AI coding agent (Cursor, Claude Code, Copilot, Codex, Windsurf):**  
-> Read this file FIRST before editing any file in this repository. It keeps all 4 group members aligned on product rules, design tokens, code boundaries, and security so our branches merge cleanly without breaking each other's work.
+> Read this file **FIRST**, then read your assigned piece's `modules/<piece>/README.md` before editing any code. Never break shared contracts in `contracts/types-and-events.js`.
 
 ---
 
-## 1. Project Summary & Core Architecture
+## 1. Product Summary & Live Prototype
 
-We are building a **free English web platform for 2003 NGO** supporting 50+ disadvantaged neighbourhood shops in Hong Kong.
+We are building **Neighbour Studio**, a free English web storefront builder and sub-page host for **2003 NGO** serving 50+ disadvantaged neighbourhood shops in Hong Kong (`mainsite.com/<shopslug>`, simulated locally via `#/shop/<slug>`).
 
-Instead of a high-fee central mall like HKTVmall, our platform works as a **2-Role Shop Builder + Sub-page Host**:
-
-1. **Main Platform (`mainsite.com` / `shop-studio/`):**
-   - **Shop Owner flow:** `1. Choose Theme (Home)` → `2. Customize` → `3. Products & Stock` → `4. Payment & Publish` (with **Save Draft** at any step).
-   - **Published Shopper Sub-page (`mainsite.com/<shopslug>`):** When a seller creates `"Clothy Sell"` and publishes, buyers browse their shop at `mainsite.com/clothysell` (simulated locally via `#/shop/clothysell`).
-   - **NGO Admin flow:** Only provisions, renames, or removes partner shop accounts and oversees the directory.
-2. **Earlier Mall Prototype (`web/`):**
-   - **DO NOT MODIFY OR DELETE `web/*`** unless explicitly assigned. Keep it intact as our earlier baseline artifact.
+- **Live Preview (GitHub Pages):** https://kin-hui.github.io/COMP2003HK-Computing-Group-Project-Group3/
+- **Active App (`shop-studio/`):** Vanilla ES modules, zero build step. Run locally from repo root or `shop-studio/` on port `8767`.
+- **Locked Earlier Baseline (`web/`):** **DO NOT MODIFY OR DELETE `web/*`**. Keep intact as our earlier mall demo (`Aa → Earlier mall demo ↗`).
 
 ---
 
@@ -24,62 +19,57 @@ Instead of a high-fee central mall like HKTVmall, our platform works as a **2-Ro
 
 Full spec: [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md) & [`docs/PAYMENT-APPROACH.md`](docs/PAYMENT-APPROACH.md).
 
-- **Zero Fees & Zero Money Holding:** 2003 NGO **never** collects, holds, splits, or refunds money.
-- **Direct Seller QR Settlement:** Each shop displays its own **PayMe / Personal FPS / AlipayHK** QR code. Buyers include an order reference (e.g. `NGO-1048`) and upload a receipt screenshot (`Unpaid → Receipt uploaded → Seller confirmed → Ready/Out for delivery → Completed/Disputed`).
-- **Fulfilment:** Every shop supports **Free Neighbourhood Pickup** OR **Seller-arranged Local Delivery**.
-- **Privacy Isolation:** Each shop's customer list and confirmed earnings belong strictly to that shop owner; NGO Admin cannot view private buyer/sales rows.
-- **Accessibility (v1):** Keep global **Font size (`A- / A / A+`)** and **High contrast** toggles working on every screen. Minimum hit target ~44px (`--target`).
-- **No Local Passwords / No Secrets:** Never build plaintext/local password storage or hardcode API keys/tokens.
+- **Zero Fees & Zero Money Holding:** 2003 NGO holds **HK$0.00** and never collects, splits, or refunds money.
+- **Direct Seller QR Settlement:** Each shop presents its own **PayMe / Personal FPS / AlipayHK** QR code. Buyers pay externally with an order ref (e.g. `NGO-1048`) and upload a receipt screenshot.
+- **Order Lifecycle:** `unpaid → receipt_uploaded → seller_confirmed → ready_or_delivering → completed / disputed`. Only the owning seller can confirm payment; uploading a receipt is a *claim*, not confirmed earnings.
+- **Hard Privacy Boundary:** Private receipts, orders, customer lists, and seller sales/earnings belong strictly to that shop (`shopId`) and the uploading buyer. **NGO Admin NEVER sees private receipts, orders, customer lists, or seller sales.**
+- **Immutable `shopId`:** Every business entity keys by immutable `shopId`, never by mutable `slug`. Renaming a slug never orphans orders; removing a shop makes its old `#/shop/<slug>` return **Not Found** (never another shop).
+- **Fulfilment:** Every shop supports **Free Neighbourhood Pickup** OR **Seller-arranged Local Delivery** (delivery requires contact + address).
+- **Accessibility (v1):** Keep global **Font size (`A- / A / A+`)** and **High contrast** toggles working on every screen, minimum ~44px touch targets, 200% browser zoom support, and `prefers-reduced-motion` respect.
+- **Security:** Never hardcode secrets/tokens/passwords; never pass user input to `innerHTML` (use `h()`/`textContent`); store/calculate all money in **integer HKD cents** (`centsFromPrice`, `formatHkd`); enforce authorization server-side by authenticated `{actorRole, userId, shopId}`.
 
 ---
 
-## 3. 4-Person Modular Team Split (How to Work Without Merge Conflicts)
+## 3. Decoupled Theme + Frame Architecture (`shop-studio/`)
 
-Right now `shop-studio/` holds the working end-to-end prototype frame. To split development cleanly across **4 teammates on GitHub**, each member owns one vertical slice:
+To prevent similar neighbourhood shops from looking identical while keeping editing effortless for low-tech/elderly sellers:
 
-| Owner | Feature / Sub-page Slice | Primary Functions / Views to Extend |
-| :--- | :--- | :--- |
-| **Member 1 (PM / Lead — Kenson)** | **Home Theme Chooser, Preview Modal & Sub-page Router** | `homeView()`, `syncDialog()`, `PRESET_GALLERY`, `#/shop/<slug>` routing, shared `tokens.css` |
-| **Member 2** | **Theme Customizer (`2. Customize`) & Storefront Templates** | `designView()`, `saveDetails()`, `tplShowroomRail()`, `tplSavorBody()` |
-| **Member 3** | **Product Catalog, Categories, Stock & Sell-By (`3. Products`)** | `productsView()`, `saveProduct()`, `saveStock()`, `tplStockBody()`, AI tag checkboxes |
-| **Member 4** | **Payment QR Setup, Receipt Status Queue & NGO Admin (`4. Payment & Publish` + `NGO Admin`)** | `setupView()`, `saveSetup()`, `tplCheckoutBody()`, `tplPaymentBody()`, `ngoView()` |
-
-> **Tip when scaling past prototype:** Keep pure validation/math helpers exported so `node shop-studio/check.mjs` tests them without a browser. If a view grows past ~200 lines, split it into `shop-studio/views/<slice>.js` and import it into `studio.js` — keep the state contract (`state.shops[id]`) unchanged!
-
----
-
-## 4. Visual Style, 2-Direction Themes & Skill Alignment
-
-We adopt a **2026 design aesthetic** (unified `Plus Jakarta Sans` typography across all headings and UI + edge-to-edge licensed photography in `shop-studio/photos/`), organizing themes into **Two Directions**:
-
-1. **Two-Direction Theme Architecture (`PRESET_GALLERY`):**
-   - **Direction 1 — Layout / Design-Facing (`axis: "layout"`):** Lets sellers pick by spatial choreography (*Editorial Runway Rail* horizontal 4:5 lookbook vs *Gallery Bento & Hover Zoom* 50/50 split hero + 4:3 grid).
-   - **Direction 2 — Product-Facing (`axis: "product"`):** Lets sellers pick by trade with pre-loaded high-resolution stock photos (*Clothing & Upcycled Rack*, *Fresh Fruit & Harvest Market*, and *Handmade Mug & Pottery Studio*).
-2. **Bright, Positive Palette — No Heavy Black Chrome:**
-   - Warm gallery paper (`#fbfbfa`), soft slate (`#f3f4f6`), cobalt primary (`#2255e6`), emerald (`#0a7b61`), warm sand (`#f6f2eb`).
-   - Modals and toolbars use **light frosted slate/grey** (`--modal-scrim`, `--modal-shell`), **never** pitch-black sidebars or black buttons (except when the user turns on `High contrast` mode).
-2. **Tokens First (`tokens.css` + `base.css`):**
-   - Always use `--space-*`, `--text-*`, `--radius-*`, and semantic color variables. Do not scatter raw hex codes or magic pixel spacing (`sloplint` Gate `24a` enforces spacing tokens).
-3. **Motion Rules:**
-   - Animate **only** `transform` and `opacity` (e.g. hover card lift, `scale(0.96)` active press, horizontal `scroll-snap-type: x mandatory` rail).
-   - Always honor `@media (prefers-reduced-motion: reduce)`.
-4. **Recommended AI Agent Skills (if using Cursor / Claude Code):**
-   - `hallmark` — Floor & anti-slop linter (`sloplint.mjs --scope app`).
-   - `modern-web-guidance` — Native `<dialog closedby="any">`, accessible scroll-snap carousels, and element-scoped view transitions.
-   - `ui-design-default` / `make-interfaces-feel-better` / `better-accessibility` — 44px hit areas, tabular numerals (`.num`), focus rings, and form error messaging.
+1. **Neutral White Host Shell:** The main builder stays clean neutral white (`#ffffff`, `#f5f6f8`, `#111318` primary CTAs, unified `Plus Jakarta Sans`).
+2. **Layer 1 — Theme (`skin` = Visual Mood Only):** 7 isolated storefront skins (`muji`, `nature`, `mono`, `holiday`, `water`, `cartoon`, `pet`). Changing theme changes colors/accents/feel only—**never** resets the seller's layout frame, cover photo, or story.
+3. **Layer 2 — Shop Identity (`coverPhoto` + `aboutStory`):** One guided **"About our shop"** prompt (*who you are, what you sell, why you opened*) + cover photo upload with theme-tinted fallback. Always readable text (never illegible over busy photos on mobile).
+4. **Layer 3 — 6 Vetted Phase-1 Frame Recipes (`frame` = Structure Only):**
+   - `split-left` (*Photo beside my story*)
+   - `split-right` (*Story beside my photo*)
+   - `editorial-banner` (*Big cover photo*)
+   - `editorial-story` (*Cover + story card*)
+   - `rail-shelf` (*Browse a shelf*)
+   - `catalog-first` (*Products first*)
+   - New shops auto-start on the **least-used frame** for their theme (ties broken randomly, saved to draft). **`Try another look`** cycles remaining frames without repeats + 1-click **`Undo`**.
 
 ---
 
-## 5. Coding & Security Standards (Mandatory Pre-PR Checks)
+## 4. 8-Piece Modular Ownership Split (4 Teammates)
 
-1. **Zero Build Step (Vanilla ES Modules):** Runs anywhere with `python -m http.server 8767` and Node 20+. Do not introduce heavy bundlers or unapproved npm dependencies unless all 4 members agree.
-2. **Money = Integer Cents:** Always use `centsFromPrice()` (`HK$80.50` → `8050`) and `formatHkd(cents)`. Never use floating-point math on prices.
-3. **XSS Prevention:** Build DOM via `h(tag, props, kids)` / `textContent`. **Never** pass user input into `innerHTML`.
-4. **Run Checks Before Every Commit / PR:**
+Each piece has its own AI-agent handoff README. Edit **only** your owned files; do not alter `contracts/types-and-events.js`, `shop-studio/tokens.css`, or shared routing without Lead PR approval.
+
+| Piece | Owner | Handoff Guide | Core Responsibility |
+| --- | --- | --- | --- |
+| **P1** | Kenson (Lead) | [`modules/p1-host-auth/README.md`](modules/p1-host-auth/README.md) | Host shell, `#/shop/<slug>` router, `A-/A/A+` + High Contrast, 3-role auth, guest follow-up & account deletion |
+| **P2** | Kenson (Lead) | [`modules/p2-builder-themes/README.md`](modules/p2-builder-themes/README.md) | Theme chooser, 7 decoupled skins, 6 Phase-1 frame recipes, `Try another look` + `Undo`, cover + story |
+| **P3** | Member 2 | [`modules/p3-catalog-stock/README.md`](modules/p3-catalog-stock/README.md) | Products, integer cents, stock qty, sell-by windows, checkbox tags, in-shop seller promos |
+| **P4** | Member 2 | [`modules/p4-discovery-ai/README.md`](modules/p4-discovery-ai/README.md) | Categories, sort/filter, constrained AI text chat, visual/photo search |
+| **P5** | Member 3 | [`modules/p5-orders-qr/README.md`](modules/p5-orders-qr/README.md) | Per-shop cart/orders, price snapshots, pickup/delivery, seller QR, private receipt upload & seller-only confirmation |
+| **P6** | Member 3 | [`modules/p6-seller-reports/README.md`](modules/p6-seller-reports/README.md) | Seller-only confirmed order count, units sold, HKD earnings (snapshot prices), low-stock/expiring alerts |
+| **P7** | Member 4 | [`modules/p7-notifications/README.md`](modules/p7-notifications/README.md) | Email + web push notifications for committed order transitions (including guest email), deduplicated |
+| **P8** | Member 4 | [`modules/p8-ngo-community/README.md`](modules/p8-ngo-community/README.md) | NGO add/rename/remove shops, platform promos, ratings/comments, seller replies, abuse report moderation inbox |
+
+---
+
+## 5. Mandatory Git & Pre-PR Gate
+
+1. Branch from latest `main`: `git checkout main && git pull origin main && git checkout -b feat/<piece>-<topic>`
+2. Run checks before every commit and PR (must exit `0`):
    ```bash
    node shop-studio/check.mjs
    ```
-   *(Optional if Hallmark skill is installed locally)*:
-   ```bash
-   node ~/.cursor/skills/hallmark/scripts/sloplint.mjs shop-studio --genre modern-minimal --scope app
-   ```
+3. Open a Pull Request to `main` → requires **1 peer approval** → merge triggers automatic GitHub Pages redeploy.

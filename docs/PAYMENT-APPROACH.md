@@ -16,7 +16,7 @@ Treat the flow as **payment claim / proof of transfer**, not automatic capture.
 
 1. **Unique order reference** shown large on checkout (e.g. `NGO-1042`). Customer must put it in the transfer remark.  
 2. **Seller uploads their own QR** (PayMe / FPS / Alipay). Never store bank passwords or payment API secrets.  
-3. Customer uploads **receipt screenshot**; access is private (seller + NGO only).  
+3. Customer uploads **receipt screenshot**; access is private to the uploading customer and that shop's owner only (**NGO Admin never accesses private receipts, orders, buyer lists, or seller sales**).  
 4. Status stays **Pending seller confirmation** until the seller marks Paid after checking their PayMe/FPS/Alipay history.  
 5. **Idempotency:** one confirmed payment per order; block duplicate receipt claims.  
 6. Optional: time limit to upload receipt (e.g. 24h) then auto-cancel unpaid orders.  

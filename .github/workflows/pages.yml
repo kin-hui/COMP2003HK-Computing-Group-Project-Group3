@@ -29,9 +29,10 @@ jobs:
 
       - name: Assemble static site artifact
         run: |
-          mkdir -p _site/shop-studio _site/web
+          mkdir -p _site/shop-studio/modules _site/web
           cp index.html _site/
           cp shop-studio/index.html shop-studio/studio.js shop-studio/studio.css shop-studio/tokens.css shop-studio/base.css shop-studio/*.svg _site/shop-studio/
+          cp -r shop-studio/modules _site/shop-studio/
           cp -r shop-studio/photos _site/shop-studio/
           cp web/index.html web/app.js web/data.js web/styles.css _site/web/
           cp -r web/images _site/web/

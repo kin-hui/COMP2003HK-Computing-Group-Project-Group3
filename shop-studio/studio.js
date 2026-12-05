@@ -1,3 +1,14 @@
+import {
+  FRAME_RECIPES,
+  THEME_SKINS_META,
+  normalizeFrameId,
+  pickSmartStartingFrame,
+  nextShuffleFrame,
+  applyThemeSkinOnly,
+  applyFrameChoice,
+  undoFrameChoice,
+} from "./modules/frames.js";
+
 export const THEMES = new Set(["field", "bloom"]);
 export const BUILTIN_PAGES = ["storefront", "stock", "checkout", "payment"];
 
@@ -394,20 +405,50 @@ const state = {
   inspectKey: "",
   active: "seller1",
   liveSlug: "",
+  previewShop: null,
   confirmRemove: "",
   brief: "",
   suggestionKey: "",
   shops: {
-    seller1: shopSeedFromNiche("seller1", "clothing", "field", "rail", "published"),
-    seller2: shopSeedFromNiche("seller2", "fruits", "bloom", "split", "published"),
-    seller3: shopSeedFromNiche("seller3", "mugs", "bloom", "catalog", "draft"),
-    seller4: shopSeedFromNiche("seller4", "mono", "field", "editorial", "published"),
+    seller1: shopSeedFromNiche("seller1", "clothing", "field", "rail-shelf", "published"),
+    seller2: shopSeedFromNiche("seller2", "fruits", "bloom", "split-left", "published"),
+    seller3: shopSeedFromNiche("seller3", "mugs", "bloom", "catalog-first", "draft"),
+    seller4: shopSeedFromNiche("seller4", "mono", "field", "editorial-banner", "published"),
   },
 };
 
+function snapshotPublished(shop) {
+  return {
+    id: shop.id,
+    niche: shop.niche,
+    skin: shop.design.skin || shop.skin || "muji",
+    name: shop.name,
+    slug: shop.slug,
+    status: "published",
+    preset: shop.preset,
+    photoUrl: shop.photoUrl,
+    design: { ...shop.design, seenFrames: [...(shop.design.seenFrames || [])], paymentMethods: [...(shop.design.paymentMethods || [])] },
+    products: shop.products.map((p) => ({ ...p })),
+  };
+}
+
+function uniqueSlug(raw, excludeId = "") {
+  const base = slugifyShop(raw);
+  const taken = new Set(
+    Object.values(state.shops)
+      .filter((s) => s.id !== excludeId)
+      .flatMap((s) => [s.slug, s.published?.slug].filter(Boolean)),
+  );
+  if (!taken.has(base)) return base;
+  let n = 2;
+  while (taken.has(`${base}${n}`)) n += 1;
+  return `${base}${n}`;
+}
+
 function shopSeedFromNiche(id, nicheKey, theme, variant, status = "draft") {
   const seed = CATALOG_SEEDS[nicheKey] || CATALOG_SEEDS.clothing;
-  return {
+  const frameId = normalizeFrameId(variant);
+  const shop = {
     id,
     niche: nicheKey,
     skin: seed.skin || "muji",
@@ -419,7 +460,10 @@ function shopSeedFromNiche(id, nicheKey, theme, variant, status = "draft") {
     photoUrl: "",
     design: {
       theme,
-      variant,
+      variant: frameId,
+      frame: frameId,
+      prevFrame: "",
+      seenFrames: [frameId],
       skin: seed.skin || "muji",
       title: seed.title,
       story: seed.story,
@@ -432,15 +476,30 @@ function shopSeedFromNiche(id, nicheKey, theme, variant, status = "draft") {
     products: seed.products.map((p) => ({ ...p })),
     customers: [{ id: `cust-${id}`, name: "Sample Customer", email: "customer@2003.example" }],
     sales: [{ product: seed.products[0].name, qty: 2, cents: seed.products[0].cents }],
+    published: null,
   };
+  if (status === "published") shop.published = snapshotPublished(shop);
+  return shop;
 }
 
 function current() {
   return state.shops[state.active];
 }
 
+function findPublishedBySlug(slug) {
+  if (typeof slug !== "string" || !slug) return null;
+  for (const shop of Object.values(state.shops)) {
+    if (shop.published && shop.published.slug === slug) return shop.published;
+  }
+  return null;
+}
+
+function findShopBySlug(slug) {
+  return findPublishedBySlug(slug);
+}
+
 function shopBySlug(slug) {
-  return Object.values(state.shops).find((shop) => shop.slug === slug) || current();
+  return findPublishedBySlug(slug) || current().published || current();
 }
 
 function runScoped(el, fn) {
@@ -541,8 +600,9 @@ function tplShowroomRail(shop, interactive) {
     ]),
     h("div", { class: "showroom-head" }, [
       h("h3", { class: "showroom-title" }, [title]),
-      h("p", { class: "showroom-tagline" }, [story]),
+      story ? h("p", { class: "showroom-tagline" }, [story]) : null,
     ]),
+    coverMedia(shop, title, "rail-cover-wrap"),
     h("section", {
       class: "rail-stage",
       "aria-roledescription": "carousel",
@@ -608,36 +668,45 @@ function tplShowroomRail(shop, interactive) {
 /* =========================================================
    STOREFRONT ENGINE 2: BENTO SPLIT HERO + PHOTO GRID (Product-Facing / Fruit & Mugs)
    ========================================================= */
-function tplSavorBody(shop) {
-  const heroImg = shop.photoUrl || shop.preset;
+function coverMedia(shop, title, className) {
+  const heroImg = shop.photoUrl === "__none__" ? "" : (shop.photoUrl || shop.preset);
+  if (!heroImg) {
+    return h("div", { class: `${className} cover-fallback`, role: "img", "aria-label": `${title} cover banner` }, [
+      h("span", { class: "cover-fallback-badge" }, [title]),
+    ]);
+  }
+  return h("div", { class: className }, [h("img", { src: heroImg, alt: title })]);
+}
+
+function tplSavorBody(shop, opts = {}) {
+  const mirrored = Boolean(opts.mirrored);
   const title = shop.design.title || shop.name;
-  const story = shop.design.story;
+  const story = (shop.design.story || "").trim();
+
+  const copyCol = h("div", { class: "savor-hero-copy" }, [
+    h("span", { class: "savor-pill" }, ["Direct Neighbourhood Seller · 0% Platform Fee"]),
+    h("h3", { class: "savor-headline" }, [title]),
+    story ? h("p", { class: "about-story-text" }, [story]) : null,
+    h("p", { class: "savor-sub" }, [shop.design.pickup]),
+    h("div", { class: "local-cta-row" }, [
+      h("span", { class: "local-shop-btn" }, ["Shop collection →"]),
+      h("span", { class: "savor-ghost-chip num" }, [`Local delivery ${formatHkd(shop.design.deliveryFeeCents)}`]),
+    ]),
+  ]);
+  const mediaCol = coverMedia(shop, title, "savor-hero-media");
 
   return h("div", { class: "tpl-body savor-theme" }, [
-    h("div", { class: "savor-hero" }, [
-      h("div", { class: "savor-hero-copy" }, [
-        h("span", { class: "savor-pill" }, ["Direct Neighbourhood Seller · 0% Platform Fee"]),
-        h("h3", { class: "savor-headline" }, [story]),
-        h("p", { class: "savor-sub" }, [shop.design.pickup]),
-        h("div", { class: "local-cta-row" }, [
-          h("span", { class: "local-shop-btn" }, ["Shop collection →"]),
-          h("span", { class: "savor-ghost-chip num" }, [`Local delivery ${formatHkd(shop.design.deliveryFeeCents)}`]),
-        ]),
-      ]),
-      h("div", { class: "savor-hero-media" }, [
-        h("img", { src: heroImg, alt: title }),
-      ]),
-    ]),
+    h("div", { class: `savor-hero ${mirrored ? "is-mirrored" : ""}` }, mirrored ? [mediaCol, copyCol] : [copyCol, mediaCol]),
     h("div", { class: "savor-catalog" }, [
       h("div", { class: "local-catalog-head" }, [
         h("h4", {}, [`Featured from ${title}`]),
         h("div", { class: "local-links" }, categoriesFor(shop).map((cat) => h("span", { class: "cat-tag" }, [cat]))),
       ]),
       shop.products.length
-        ? h("ul", { class: "savor-grid" }, shop.products.map((product) => h("li", { class: "savor-card" }, [
+        ? h("ul", { class: `savor-grid ${mirrored ? "is-two-col" : ""}` }, shop.products.map((product) => h("li", { class: "savor-card" }, [
             h("div", { class: "photo-frame ratio-4-3" }, [
               h("img", {
-                src: product.photo || heroImg,
+                src: product.photo || shop.preset,
                 alt: product.name,
                 loading: "lazy",
               }),
@@ -664,33 +733,52 @@ function tplSavorBody(shop) {
 }
 
 /* =========================================================
-   STOREFRONT ENGINE 3: FULL-BLEED PANORAMIC EDITORIAL (Shopify Prestige / Horizon)
+   STOREFRONT ENGINE 3: FULL-BLEED PANORAMIC EDITORIAL (2 Frame Recipes: editorial-banner & editorial-story)
    ========================================================= */
-function tplEditorialBody(shop) {
-  const heroImg = shop.photoUrl || shop.preset;
+function tplEditorialBody(shop, opts = {}) {
+  const storyCard = Boolean(opts.storyCard);
+  const heroImg = shop.photoUrl === "__none__" ? "" : (shop.photoUrl || shop.preset);
   const title = shop.design.title || shop.name;
-  const story = shop.design.story;
+  const story = (shop.design.story || "").trim();
 
   return h("div", { class: "tpl-body editorial-theme" }, [
-    h("div", { class: "editorial-banner" }, [
-      h("img", { src: heroImg, alt: title }),
+    h("div", { class: `editorial-banner ${!heroImg ? "cover-fallback" : ""}` }, [
+      heroImg ? h("img", { src: heroImg, alt: title }) : null,
       h("div", { class: "editorial-overlay" }, [
-        h("span", { class: "editorial-kicker" }, [`${title} · Direct Neighbourhood Seller`]),
-        h("h3", { class: "editorial-headline" }, [story]),
+        h("span", { class: "editorial-kicker" }, ["Direct Neighbourhood Seller · 0% NGO Fee"]),
+        h("h3", { class: "editorial-headline" }, [title]),
         h("div", { class: "local-cta-row" }, [
           h("span", { class: "local-shop-btn" }, ["Explore collection →"]),
           h("span", { class: "editorial-meta" }, [shop.design.pickup]),
         ]),
       ]),
     ]),
+    story
+      ? (storyCard
+          ? h("div", { class: "editorial-story-grid" }, [
+              h("section", { class: "editorial-story-card" }, [
+                h("span", { class: "tpl-kicker" }, ["About our shop"]),
+                h("p", { class: "about-story-text" }, [story]),
+              ]),
+              h("aside", { class: "editorial-pickup-card" }, [
+                h("span", { class: "tpl-kicker" }, ["Pickup & Delivery"]),
+                h("p", { class: "savor-sub" }, [shop.design.pickup]),
+                h("p", { class: "slot-meta num" }, [`Seller delivery ${formatHkd(shop.design.deliveryFeeCents)} · ${shop.design.deliveryNote}`]),
+              ]),
+            ])
+          : h("section", { class: "editorial-story-band" }, [
+              h("span", { class: "tpl-kicker" }, ["About our shop"]),
+              h("p", { class: "about-story-text" }, [story]),
+            ]))
+      : null,
     h("div", { class: "savor-catalog" }, [
       h("div", { class: "local-catalog-head" }, [
         h("h4", {}, ["Curated Editions"]),
         h("div", { class: "local-links" }, categoriesFor(shop).map((cat) => h("span", { class: "cat-tag" }, [cat]))),
       ]),
-      h("ul", { class: "savor-grid" }, shop.products.map((product) => h("li", { class: "savor-card" }, [
+      h("ul", { class: `savor-grid ${storyCard ? "is-two-col" : ""}` }, shop.products.map((product) => h("li", { class: "savor-card" }, [
         h("div", { class: "photo-frame ratio-4-3" }, [
-          h("img", { src: product.photo || heroImg, alt: product.name, loading: "lazy" }),
+          h("img", { src: product.photo || shop.preset, alt: product.name, loading: "lazy" }),
           h("span", { class: `photo-badge num ${product.qty <= 2 ? "is-low" : ""}` }, [
             product.qty <= 2 ? `Only ${product.qty} left` : `${product.qty} ready`,
           ]),
@@ -713,12 +801,12 @@ function tplEditorialBody(shop) {
 }
 
 /* =========================================================
-   STOREFRONT ENGINE 4: QUICK-SHOP TICKER + INSTANT CATALOG (Shopify Tinker / Pitch)
+   STOREFRONT ENGINE 4: QUICK-SHOP TICKER + INSTANT CATALOG (catalog-first)
    ========================================================= */
 function tplCatalogBody(shop) {
-  const heroImg = shop.photoUrl || shop.preset;
+  const heroImg = shop.photoUrl === "__none__" ? "" : (shop.photoUrl || shop.preset);
   const title = shop.design.title || shop.name;
-  const story = shop.design.story;
+  const story = (shop.design.story || "").trim();
 
   return h("div", { class: "tpl-body catalog-theme" }, [
     h("div", { class: "catalog-ticker" }, [
@@ -726,9 +814,12 @@ function tplCatalogBody(shop) {
       h("span", { class: "num" }, [`Delivery ${formatHkd(shop.design.deliveryFeeCents)} · 0% NGO Fee`]),
     ]),
     h("div", { class: "catalog-topbar" }, [
-      h("div", {}, [
-        h("h3", { class: "catalog-title" }, [title]),
-        h("p", { class: "savor-sub" }, [story]),
+      h("div", { class: "catalog-intro-wrap" }, [
+        coverMedia(shop, title, "catalog-mini-cover"),
+        h("div", {}, [
+          h("h3", { class: "catalog-title" }, [title]),
+          story ? h("p", { class: "about-story-text" }, [story]) : null,
+        ]),
       ]),
       h("div", { class: "local-links" }, [
         h("span", { class: "local-shop-btn" }, ["All Items"]),
@@ -738,7 +829,7 @@ function tplCatalogBody(shop) {
     h("div", { class: "catalog-grid-wrap" }, [
       h("ul", { class: "catalog-grid-4" }, shop.products.map((product) => h("li", { class: "savor-card" }, [
         h("div", { class: "photo-frame ratio-4-3" }, [
-          h("img", { src: product.photo || heroImg, alt: product.name, loading: "lazy" }),
+          h("img", { src: product.photo || shop.preset, alt: product.name, loading: "lazy" }),
           h("span", { class: `photo-badge num ${product.qty <= 2 ? "is-low" : ""}` }, [
             product.qty <= 2 ? `${product.qty} left` : `${product.qty} in stock`,
           ]),
@@ -761,11 +852,13 @@ function tplCatalogBody(shop) {
 }
 
 function tplStorefrontBody(shop, interactive) {
-  const variant = shop.design.variant || (shop.design.theme === "field" ? "rail" : "split");
-  if (variant === "rail") return tplShowroomRail(shop, interactive);
-  if (variant === "editorial") return tplEditorialBody(shop);
-  if (variant === "catalog") return tplCatalogBody(shop);
-  return tplSavorBody(shop);
+  const frameId = normalizeFrameId(shop.design.frame || shop.design.variant || (shop.design.theme === "field" ? "rail-shelf" : "split-left"));
+  if (frameId === "rail-shelf") return tplShowroomRail(shop, interactive);
+  if (frameId === "editorial-banner") return tplEditorialBody(shop, { storyCard: false });
+  if (frameId === "editorial-story") return tplEditorialBody(shop, { storyCard: true });
+  if (frameId === "catalog-first") return tplCatalogBody(shop);
+  if (frameId === "split-right") return tplSavorBody(shop, { mirrored: true });
+  return tplSavorBody(shop, { mirrored: false });
 }
 
 function tplStockBody(shop) {
@@ -1355,17 +1448,25 @@ function homeView() {
    ========================================================= */
 function designView() {
   const shop = current();
+  const activeSkin = shop.design.skin || shop.skin || "muji";
+  const activeFrame = normalizeFrameId(shop.design.frame || shop.design.variant);
+  const canUndo = Boolean(shop.design.prevFrame && shop.design.prevFrame !== activeFrame);
+  const activeRecipe = FRAME_RECIPES.find((f) => f.id === activeFrame) || FRAME_RECIPES[0];
+
   return h("div", { class: "studio-workbench" }, [
     h("div", { class: "workbench-head" }, [
       h("div", {}, [
-        h("span", { class: "frame-badge" }, ["Step 2 Frame · Theme Customizer"]),
+        h("span", { class: "frame-badge" }, ["Step 2 · Customize Theme, Frame & Story"]),
         h("h1", { tabindex: "-1" }, [`Customize ${shop.name}`]),
-        h("p", { class: "note" }, [`Status: ${shop.lastSaved} · Switch between Runway Rail (Design-Facing) and Bento Grid (Product-Facing) anytime.`]),
+        h("p", { class: "note" }, [`Status: ${shop.lastSaved} · Theme sets color & mood; Frame sets page structure. Changing one never erases the other.`]),
       ]),
       h("div", { class: "actions" }, [
         h("button", { "data-action": "save-draft" }, ["Save draft"]),
         h("button", { class: "primary", "data-go": "products" }, ["Next: Products →"]),
       ]),
+    ]),
+    h("div", { class: "draft-banner", role: "status" }, [
+      "Draft preview — customers won't see changes on your live shop until you click Publish.",
     ]),
     h("div", { class: "workbench-grid" }, [
       h("div", { class: "workbench-canvas" }, [
@@ -1374,47 +1475,61 @@ function designView() {
       h("form", { id: "details-form", class: "details-drawer" }, [
         h("h2", {}, ["Storefront Settings"]),
         h("div", { class: "field" }, [
-          h("label", {}, ["Layout architecture"]),
-          h("div", { class: "dock-chips" }, [
-            ["rail", "Runway Rail"],
-            ["split", "Split Bento"],
-            ["editorial", "Full-Bleed Editorial"],
-            ["catalog", "Dense Catalog"],
-          ].map(([variant, label]) => h("button", {
-            class: `chip ${(shop.design.variant || "rail") === variant ? "is-on" : ""}`,
-            "data-action": "use-variant",
-            "data-id": variant,
-          }, [label]))),
+          h("label", {}, ["1. Theme (color & mood only)"]),
+          h("div", { class: "dock-chips" }, THEME_SKINS_META.map((skin) => h("button", {
+            class: `chip skin-chip ${activeSkin === skin.id ? "is-on" : ""}`,
+            "aria-pressed": String(activeSkin === skin.id),
+            "data-action": "use-skin",
+            "data-id": skin.id,
+          }, [
+            h("span", { class: "swatch-dot", style: `background:${skin.accent}` }),
+            skin.label,
+          ]))),
         ]),
         h("div", { class: "field" }, [
-          h("label", {}, ["Theme mood & photography kit"]),
-          h("div", { class: "dock-chips" }, [
-            ["clothing", "Muji"],
-            ["fruits", "Nature"],
-            ["mono", "White, Grey & Black"],
-            ["holiday", "Holiday"],
-            ["water", "Water"],
-            ["cartoon", "Cartoon"],
-            ["pet", "Pet"],
-            ["mugs", "Mugs"],
-          ].map(([niche, label]) => h("button", {
-            class: `chip ${shop.niche === niche ? "is-on" : ""}`,
-            "data-action": "load-niche",
-            "data-id": niche,
-          }, [label]))),
+          h("label", {}, ["2. Page frame (layout structure)"]),
+          h("div", { class: "frame-toolbar" }, [
+            h("button", {
+              id: "btn-shuffle-frame",
+              class: "primary",
+              "data-action": "shuffle-frame",
+            }, ["Try another look"]),
+            h("button", {
+              "data-action": "undo-frame",
+              disabled: !canUndo,
+            }, ["Undo"]),
+          ]),
+          h("p", { class: "slot-meta" }, [`Current frame: ${activeRecipe.label} — ${activeRecipe.shortDesc}`]),
+          h("div", { class: "dock-chips" }, FRAME_RECIPES.map((frame) => h("button", {
+            class: `chip ${activeFrame === frame.id ? "is-on" : ""}`,
+            "aria-pressed": String(activeFrame === frame.id),
+            "data-action": "use-frame",
+            "data-id": frame.id,
+          }, [frame.label]))),
         ]),
         field("Shop name", "shop-title", "text", shop.design.title, "organization"),
         h("div", { class: "field" }, [
-          h("label", { for: "shop-story" }, ["Hero headline"]),
-          h("textarea", { id: "shop-story", name: "story", rows: "2", maxlength: "160", value: shop.design.story }),
+          h("label", { for: "shop-story" }, ["About our shop"]),
+          h("textarea", {
+            id: "shop-story",
+            name: "story",
+            rows: "3",
+            maxlength: "280",
+            placeholder: "Tell customers who you are, what you sell, and why you opened this shop.",
+            value: shop.design.story,
+          }),
+        ]),
+        h("div", { class: "field" }, [
+          h("label", { for: "photo" }, ["Cover picture (optional, max 2 MB)"]),
+          h("input", { id: "photo", name: "photo", type: "file", accept: "image/*" }),
+          h("div", { class: "frame-toolbar" }, [
+            h("button", { class: "chip", "data-action": "clear-cover" }, ["Use plain theme banner"]),
+            h("button", { class: "chip", "data-action": "restore-cover" }, ["Restore starter photo"]),
+          ]),
+          h("p", { id: "photo-error", class: "error" }, [""]),
         ]),
         field("Free pickup time & address", "shop-pickup", "text", shop.design.pickup, "off"),
         field("Seller delivery fee (HKD)", "shop-fee", "text", String(shop.design.deliveryFeeCents / 100), "off"),
-        h("div", { class: "field" }, [
-          h("label", { for: "photo" }, ["Custom hero photo (optional, max 2 MB)"]),
-          h("input", { id: "photo", name: "photo", type: "file", accept: "image/*" }),
-          h("p", { id: "photo-error", class: "error" }, [""]),
-        ]),
         h("div", { class: "card-actions" }, [
           h("button", { "data-action": "save-draft" }, ["Save draft"]),
           h("button", { type: "submit", class: "primary" }, ["Save & continue →"]),
@@ -1562,18 +1677,37 @@ function setupView() {
 }
 
 function liveShopView() {
-  const shop = shopBySlug(state.liveSlug || current().slug);
-  const allShops = Object.values(state.shops);
+  const publishedShops = Object.values(state.shops).filter((s) => s.published).map((s) => s.published);
+  const requestedSlug = state.liveSlug || current().published?.slug || "";
+  const shop = state.previewShop || findPublishedBySlug(requestedSlug);
+
+  if (!shop) {
+    return h("div", { class: "live-subpage-shell" }, [
+      h("div", { class: "not-found-card" }, [
+        h("span", { class: "frame-badge" }, ["404 · Shop Not Found"]),
+        h("h1", { tabindex: "-1" }, [`We couldn't find mainsite.com/${requestedSlug || "unknown"}`]),
+        h("p", { class: "note" }, ["This neighbourhood shop may be unpublished, renamed, or removed by 2003 NGO."]),
+        h("div", { class: "actions" }, [
+          ...publishedShops.map((item) => h("button", {
+            class: "chip",
+            "data-action": "switch-live",
+            "data-slug": item.slug,
+          }, [`/${item.slug}`])),
+          h("button", { class: "primary", "data-go": "home" }, ["← Back to Studio"]),
+        ]),
+      ]),
+    ]);
+  }
 
   return h("div", { class: "live-subpage-shell" }, [
     h("div", { class: "subpage-banner" }, [
       h("div", { class: "subpage-route" }, [
-        h("span", { class: "route-pill" }, ["Live Buyer Sub-page"]),
+        h("span", { class: "route-pill" }, [state.previewShop ? "Theme Sample Preview (Draft untouched)" : "Live Buyer Sub-page"]),
         h("code", { class: "route-code" }, [`https://mainsite.com/${shop.slug}`]),
       ]),
       h("div", { class: "actions" }, [
-        ...allShops.map((item) => h("button", {
-          class: item.slug === shop.slug ? "chip is-on" : "chip",
+        ...publishedShops.map((item) => h("button", {
+          class: !state.previewShop && item.slug === shop.slug ? "chip is-on" : "chip",
           "data-action": "switch-live",
           "data-slug": item.slug,
         }, [`/${item.slug}`])),
@@ -1737,11 +1871,31 @@ function bind() {
 
   window.addEventListener("hashchange", () => {
     if (window.location.hash.startsWith("#/shop/")) {
-      state.liveSlug = slugifyShop(window.location.hash.replace("#/shop/", ""));
+      state.previewShop = null;
+      state.liveSlug = decodeURIComponent(window.location.hash.slice("#/shop/".length)).trim();
       state.view = "live-shop";
       render();
     }
   });
+}
+
+function syncDetailsFormToDraft(shop) {
+  const form = document.querySelector("#details-form");
+  if (!form || !shop) return;
+  const titleEl = form.querySelector("#shop-title");
+  const storyEl = form.querySelector("#shop-story");
+  const pickupEl = form.querySelector("#shop-pickup");
+  const feeEl = form.querySelector("#shop-fee");
+  if (titleEl && titleEl.value.trim()) {
+    shop.design.title = titleEl.value.trim();
+    shop.name = shop.design.title;
+  }
+  if (storyEl) shop.design.story = storyEl.value.trim();
+  if (pickupEl && pickupEl.value.trim()) shop.design.pickup = pickupEl.value.trim();
+  if (feeEl) {
+    const cents = centsFromPrice(feeEl.value);
+    if (cents !== null) shop.design.deliveryFeeCents = cents;
+  }
 }
 
 function onChange(event) {
@@ -1771,16 +1925,14 @@ function takePhoto(input, shop) {
 function applyPresetToShop(preset) {
   const shop = current();
   const donor = CATALOG_SEEDS[preset.niche] || CATALOG_SEEDS.clothing;
-  shop.niche = preset.niche;
-  shop.skin = preset.skin || donor.skin || "muji";
-  shop.preset = donor.heroPhoto;
-  shop.design.theme = preset.themeId;
-  shop.design.variant = preset.variant;
-  shop.design.skin = preset.skin || donor.skin || "muji";
-  shop.design.title = donor.title;
-  shop.design.story = donor.story;
-  shop.products = donor.products.map((p) => ({ ...p }));
-  shop.status = "draft";
+  const targetSkin = preset.skin || donor.skin || "muji";
+  // Never overwrite an existing shop's custom title, story, cover photo, or products!
+  applyThemeSkinOnly(shop, targetSkin);
+  if (preset.axis === "layout") {
+    const chosenFrame = normalizeFrameId(preset.variant);
+    applyFrameChoice(shop, chosenFrame);
+    shop.design.seenFrames = [...new Set([...(shop.design.seenFrames || []), chosenFrame])];
+  }
   shop.lastSaved = "Draft saved just now";
 }
 
@@ -1807,6 +1959,71 @@ function onAction(event) {
       state.railCat = 0;
       render();
     });
+    return;
+  }
+
+  if (action === "use-skin") {
+    const shop = current();
+    syncDetailsFormToDraft(shop);
+    applyThemeSkinOnly(shop, id);
+    shop.lastSaved = "Draft saved";
+    say(`Theme changed to ${id}. Your frame and shop story stayed the same.`);
+    render();
+    return;
+  }
+
+  if (action === "use-frame") {
+    const shop = current();
+    syncDetailsFormToDraft(shop);
+    applyFrameChoice(shop, id);
+    shop.design.seenFrames = [...new Set([...(shop.design.seenFrames || []), id])];
+    shop.lastSaved = "Draft saved";
+    say(`Frame changed to ${id}.`);
+    render();
+    return;
+  }
+
+  if (action === "shuffle-frame") {
+    const shop = current();
+    syncDetailsFormToDraft(shop);
+    const { frame, seenFrames } = nextShuffleFrame(shop.design.frame || shop.design.variant, shop.design.seenFrames || []);
+    applyFrameChoice(shop, frame);
+    shop.design.seenFrames = seenFrames;
+    shop.lastSaved = "Draft saved";
+    const recipe = FRAME_RECIPES.find((f) => f.id === frame);
+    say(`Previewing ${recipe ? recipe.label : frame}. Live shop unchanged until Publish.`);
+    render();
+    const btn = document.querySelector("#btn-shuffle-frame");
+    if (btn) btn.focus();
+    return;
+  }
+
+  if (action === "undo-frame") {
+    const shop = current();
+    syncDetailsFormToDraft(shop);
+    if (undoFrameChoice(shop)) {
+      shop.lastSaved = "Draft saved";
+      say("Restored previous page frame.");
+      render();
+    }
+    return;
+  }
+
+  if (action === "clear-cover") {
+    const shop = current();
+    syncDetailsFormToDraft(shop);
+    shop.photoUrl = "__none__";
+    shop.lastSaved = "Draft saved";
+    render();
+    return;
+  }
+
+  if (action === "restore-cover") {
+    const shop = current();
+    syncDetailsFormToDraft(shop);
+    shop.photoUrl = "";
+    shop.lastSaved = "Draft saved";
+    render();
     return;
   }
 
@@ -1928,11 +2145,10 @@ function onAction(event) {
   if (action === "preview-subpage") {
     const preset = PRESET_GALLERY.find((p) => p.key === key);
     if (preset) {
-      applyPresetToShop(preset);
       closeInspect();
-      state.liveSlug = current().slug;
+      state.previewShop = sampleFromPreset(preset);
+      state.liveSlug = state.previewShop.slug;
       state.view = "live-shop";
-      syncHash();
       render();
     }
     return;
@@ -1951,9 +2167,9 @@ function onAction(event) {
 
   if (action === "save-draft") {
     const shop = current();
-    shop.status = "draft";
+    syncDetailsFormToDraft(shop);
     shop.lastSaved = `Draft saved at ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
-    say(`Draft saved for ${shop.name}.`);
+    say(`Draft saved for ${shop.name}. Live shop unchanged until Publish.`);
     render();
     return;
   }
@@ -1962,12 +2178,14 @@ function onAction(event) {
     const slugInput = document.querySelector("#shop-slug");
     const noteInput = document.querySelector("#pay-note");
     const shop = current();
-    if (slugInput) shop.slug = slugifyShop(slugInput.value);
+    if (slugInput) shop.slug = uniqueSlug(slugInput.value, shop.id);
     if (noteInput && noteInput.value.trim()) shop.design.payCodeNote = noteInput.value.trim();
     const checked = [...document.querySelectorAll("input[name='pay-method']:checked")].map((el) => el.value);
     if (checked.length) shop.design.paymentMethods = checked;
     shop.status = "published";
     shop.lastSaved = "Published live";
+    shop.published = snapshotPublished(shop);
+    state.previewShop = null;
     state.liveSlug = shop.slug;
     state.view = "live-shop";
     syncHash();
@@ -1977,7 +2195,8 @@ function onAction(event) {
   }
 
   if (action === "switch-live") {
-    state.liveSlug = button.dataset.slug || current().slug;
+    state.previewShop = null;
+    state.liveSlug = button.dataset.slug || current().published?.slug || "";
     state.view = "live-shop";
     syncHash();
     render();
@@ -2097,7 +2316,7 @@ function saveDetails(form) {
   }
   shop.design.title = title;
   shop.name = title;
-  shop.slug = slugifyShop(title);
+  shop.slug = uniqueSlug(title, shop.id);
   shop.design.story = form.querySelector("#shop-story").value.trim();
   shop.design.pickup = form.querySelector("#shop-pickup").value.trim() || shop.design.pickup;
   shop.design.deliveryFeeCents = feeCents;
@@ -2171,10 +2390,12 @@ function addShop(form) {
     return;
   }
   const id = `s-${crypto.randomUUID()}`;
-  const niche = /\b(mug|cup|clay|pottery)\b/i.test(name) ? "mugs" : /\b(fruit|farm|berry|organic)\b/i.test(name) ? "fruits" : "clothing";
-  const created = shopSeedFromNiche(id, niche, niche === "clothing" ? "field" : "bloom", niche === "clothing" ? "rail" : "savor", "draft");
+  const niche = /\b(mug|cup|clay|pottery)\b/i.test(name) ? "mugs" : /\b(fruit|farm|berry|organic|nature|hike)\b/i.test(name) ? "fruits" : "clothing";
+  const targetSkin = (CATALOG_SEEDS[niche] || CATALOG_SEEDS.clothing).skin || "muji";
+  const smartFrame = pickSmartStartingFrame(targetSkin, Object.values(state.shops));
+  const created = shopSeedFromNiche(id, niche, smartFrame === "rail-shelf" || smartFrame.startsWith("editorial") ? "field" : "bloom", smartFrame, "draft");
   created.name = name;
-  created.slug = slugifyShop(name);
+  created.slug = uniqueSlug(name, id);
   created.design.title = name;
   state.shops[id] = created;
   render();
@@ -2191,7 +2412,8 @@ function renameShop(form) {
   }
   shop.name = name;
   shop.design.title = name;
-  shop.slug = slugifyShop(name);
+  shop.slug = uniqueSlug(name, shop.id);
+  if (shop.published) shop.published.slug = shop.slug;
   render();
 }
 
@@ -2205,7 +2427,8 @@ function setFont(size) {
 if (typeof document !== "undefined") {
   document.documentElement.classList.add("js");
   if (window.location.hash.startsWith("#/shop/")) {
-    state.liveSlug = slugifyShop(window.location.hash.replace("#/shop/", ""));
+    state.previewShop = null;
+    state.liveSlug = decodeURIComponent(window.location.hash.slice("#/shop/".length)).trim();
     state.view = "live-shop";
   }
   setFont("md");

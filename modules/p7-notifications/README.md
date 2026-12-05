@@ -1,0 +1,33 @@
+# P7 — Notifications (Email + Web Push)
+
+> **Read [`../../AGENTS.md`](../../AGENTS.md) and [`../../contracts/types-and-events.js`](../../contracts/types-and-events.js) first.**
+
+## 1. Owner, Scope & Non-Goals
+- **Owner:** Member 4
+- **Owns:** Email and web-app push notifications for committed order events (order created, receipt uploaded, seller confirmed, ready/out for delivery, disputed) including **guest buyer email follow-up**.
+- **Non-Goals:** Never mutates order status (P5), stock (P3), or earnings (P6). Never sends buyer PII to third-party analytics. Never touches `web/*`.
+
+## 2. Owned Files & Writable Data
+- **Files (create when building):** `shop-studio/modules/notifications.js` (and backend mail/push worker when added).
+- **Writable Data:** `notificationLog` (deduplication key `${orderId}:${transition}:${channel}`, delivery status, retry count).
+
+## 3. Interface Contract (Inputs / Outputs)
+- **Consumes from P5:** Committed transition events `{ orderId, shopId, transition, recipientEmail, pushSubscriptionId }`.
+- **API:** `dispatchOrderNotification(event)`
+  - **Success:** `{ key: "NGO-1001:seller_confirmed:email", sent: true, deduplicated: false }`
+  - **Duplicate retry:** `{ key: "NGO-1001:seller_confirmed:email", sent: false, deduplicated: true }`
+  - **Failure (provider error):** `{ key, sent: false, retryable: true }` (order/stock/earnings stay intact).
+
+## 4. Security & Role Guardrails
+- Keep SMTP / push VAPID keys strictly in server `.env`—never in frontend JS.
+- Redact recipient emails and order contact info from application logs; never include receipt image URLs in unauthenticated emails.
+
+## 5. State, Retry & Failure Rules
+- **Idempotent delivery:** Deduplicate strictly by `(orderId, transition, channel)` so retries never spam buyers or sellers.
+- Notification failures must be isolated (never roll back a confirmed payment or stock update).
+
+## 6. Local Run & Acceptance Tests
+```powershell
+node shop-studio/check.mjs
+```
+- **Must pass:** Confirming an order emits exactly 1 notification; retrying confirmation emits 0 duplicates.

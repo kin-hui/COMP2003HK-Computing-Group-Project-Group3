@@ -1,42 +1,45 @@
-# COMP2003HK — 2003 NGO Neighborhood Marketplace
+# COMP2003HK — 2003 NGO Neighbourhood Shop Platform (Group 3)
 
-Intelligent retail web app with AI shopping copilot for disadvantaged neighborhood shops.
+Free English storefront builder and sub-page host (`mainsite.com/<shopslug>`) for **2003 NGO** serving 50+ disadvantaged neighbourhood shops in Hong Kong.
 
-## Quick links
+## Live Preview
 
-| Artifact | Path / URL |
-|----------|------------|
-| **AI Agent & 4-Person Team Guide (Read First)** | **[AGENTS.md](AGENTS.md)** |
-| Requirements (locked decisions) | [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) |
-| Shop studio & `/slug` sub-page prototype | [docs/SHOP-STUDIO.md](docs/SHOP-STUDIO.md) |
-| Payment approach (free HK QR) | [docs/PAYMENT-APPROACH.md](docs/PAYMENT-APPROACH.md) |
-| Skills used this session | [docs/SKILLS.md](docs/SKILLS.md) |
-| Free HTML low-fi (with photos) | [design/lowfi-mockup.html](design/lowfi-mockup.html) |
-| Figma low-fi wireframes | https://www.figma.com/design/eoQkl3jzWg89G5xND8InZq |
+- **Neighbour Studio (Main Prototype):** https://kin-hui.github.io/COMP2003HK-Computing-Group-Project-Group3/
+- **Example Live Storefront (`NOIR / FORM`):** https://kin-hui.github.io/COMP2003HK-Computing-Group-Project-Group3/shop-studio/#/shop/noirform
+- **Earlier Mall Demo (Baseline, locked):** https://kin-hui.github.io/COMP2003HK-Computing-Group-Project-Group3/web/
 
-## Demo sellers (seed content)
+## Start Here (Teammates & AI Agents)
 
-1. **Mei's Upcycle Studio** — elderly / low-vision friendly first prototype seller  
-2. **Green Basket Farm** — produce  
-3. **Sunrise Bakery Corner** — time-limited bakery items  
-4. **Happy Mug Workshop** — handmade gifts  
+| Resource | Purpose |
+| --- | --- |
+| **[AGENTS.md](AGENTS.md)** | **Read first** — locked rules, 7 themes × 6 decoupled frames, 8-piece ownership, pre-PR gate |
+| **[contracts/types-and-events.js](contracts/types-and-events.js)** | Shared immutable `shopId` contracts, order states, RBAC & 2-shop integration test harness |
+| **[docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)** | Locked client requirements from 2003 NGO Q&A |
+| **[docs/PAYMENT-APPROACH.md](docs/PAYMENT-APPROACH.md)** | Free HK QR payment flow (PayMe / FPS / AlipayHK) + privacy boundary |
+| **[docs/SHOP-STUDIO.md](docs/SHOP-STUDIO.md)** | Storefront studio architecture notes |
 
-Open the HTML mockup in a browser for Large text / High contrast preview.
+### 8 Modular Work Pieces (Per-Piece AI Handoff Guides)
 
-## Run the web app
+1. [P1 — Host Shell, Auth & Account](modules/p1-host-auth/README.md) *(Kenson)*
+2. [P2 — Storefront Builder, Themes & 6 Frames](modules/p2-builder-themes/README.md) *(Kenson)*
+3. [P3 — Catalog, Stock & Seller Promos](modules/p3-catalog-stock/README.md) *(Member 2)*
+4. [P4 — Discovery & AI Copilot](modules/p4-discovery-ai/README.md) *(Member 2)*
+5. [P5 — Cart, Orders, Seller QR & Fulfilment](modules/p5-orders-qr/README.md) *(Member 3)*
+6. [P6 — Seller Sales & Earnings Report](modules/p6-seller-reports/README.md) *(Member 3)*
+7. [P7 — Notifications (Email + Push)](modules/p7-notifications/README.md) *(Member 4)*
+8. [P8 — NGO Operations, Promos & Community](modules/p8-ngo-community/README.md) *(Member 4)*
 
-From `COMP2003HK-2003-NGO/web`:
+## Run Locally
 
 ```powershell
-python -m http.server 8765
+# From the repository root:
+python -m http.server 8767
+# Open http://localhost:8767/shop-studio/
 ```
 
-Open http://127.0.0.1:8765/
+Run automated checks before every PR:
+```powershell
+node shop-studio/check.mjs
+```
 
-Demo password for every sample account: `demo123`
-
-- Customer: alex@2003.demo
-- Seller (Mei): mei@2003.demo
-- NGO admin: admin@2003.demo
-
-Use the **Mobile / PC** control at the top right to switch the shell. Text size and contrast sit in the page header.
+> **Note:** `web/` is the earlier mall demo baseline—do not modify `web/*`.
