@@ -19,14 +19,14 @@ Before editing code, read root `AGENTS.md`, then the relevant `modules/pN-*/READ
 
 Work performed and approved by the Lead (`kin-hui`) in the Lead’s own Cursor session may be committed and pushed to `main` without teammate peer review.
 
-## Commit & Change-Tracking Discipline (Mandatory)
+## Commit & Change-Tracking Practice (For AI Agents)
 
-Every commit in this repository must make the project history cleanly auditable in `git log --oneline`:
+Follow this as a standard practice so `git log --oneline` stays easy to read and track over time (without creating unnecessary friction for human teammates):
 
-1. **One logical change per commit** — never bundle unrelated tasks, refactors, or feature areas into a single commit.
-2. **Clear, descriptive commit subject** — state *what changed* in plain, specific words (e.g., `adding more variation of colors and layouts`, `feat(p3): add sell-by date filter`, `fix(water-theme): align starter photos with ocean palette`). Never use vague subjects like `update`, `fix`, `wip`, or `changes`.
-3. **Structured body for multi-file commits** — when a commit touches multiple modules or files, include concise bullet points summarizing what changed, why, and which verification check ran (`node shop-studio/check.mjs`).
-4. **Verify live deployment on `main`** — after pushing to `main`, confirm `git status -sb` is clean/synced with `origin/main` and verify the GitHub Pages live URL serves the updated assets.
+1. **Group related work naturally** — no need to make one commit per tiny action; simply keep unrelated tasks in separate commits when convenient.
+2. **Write clear, descriptive commit messages** — briefly state *what changed* (e.g., `adding more variation of colors and layouts`, `feat(p3): add sell-by date filter`, `fix(water-theme): align starter photos with ocean palette`) instead of vague messages like `update` or `wip`.
+3. **Add brief context when helpful** — for larger multi-file changes, add a short commit body noting what changed and which check ran (`node shop-studio/check.mjs`).
+4. **Verify after pushing to `main`** — confirm `git status -sb` is synced with `origin/main` and that GitHub Pages reflects the latest update.
 
 ## Hard stops
 

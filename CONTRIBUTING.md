@@ -58,18 +58,17 @@ Do not change these in a teammate PR without Lead agreement in the PR body:
 
 - [ ] `node shop-studio/check.mjs` passes
 - [ ] Only owned piece files changed (or Lead-approved shared changes listed in PR)
-- [ ] Commits follow the Commit & Change-Tracking Rule below (one logical change per commit, descriptive subject, no vague `wip`/`update` messages)
 - [ ] PR describes: piece ID, what changed, how to test, risks
 - [ ] Live buyer/`#/shop/<slug>` behaviour still respects draft vs published rules where relevant
 - [ ] Requested review from **`kin-hui`**
 
-## Commit & Change-Tracking Rule (Mandatory for Humans & AI Agents)
+## Commit Message Practice (Helpful Guideline, Especially for AI Agents)
 
-We rely on `git log --oneline` to track every feature, fix, and rule change across the project:
+To make it easy to track what changed in `git log --oneline` without slowing teammates down:
 
-1. **One logical change per commit** — split unrelated work into separate commits (e.g., AI-agent prep in one commit, theme/layout expansion in the next).
-2. **Descriptive commit subjects** — always describe *what changed* clearly (e.g., `feat(p4): add stock decrement lock`, `adding more variation of colors and layouts`, `fix(themes): match Water and Mono starter photos`). Never commit with vague messages (`update`, `fix`, `misc`, `wip`).
-3. **Verification before commit** — run `node shop-studio/check.mjs` before committing code changes, and confirm the live GitHub Pages site updates after pushing to `main`.
+- **Clear descriptions over rigid rules** — write a short, specific commit message describing what changed (e.g., `feat(p4): add stock decrement lock`, `adding more variation of colors and layouts`, `fix(themes): match Water starter photos`) rather than vague messages like `update` or `wip`.
+- **No need for 1 commit per tiny action** — group related edits naturally into a commit that makes sense for the task; AI agents should follow this practice automatically.
+- **Quick sanity check** — run `node shop-studio/check.mjs` before pushing code changes.
 
 ## Asking the Lead for help
 
