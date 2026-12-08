@@ -8,7 +8,7 @@
  *    without requiring a paid LLM.
  *
  * RULE: Every new module/feature MUST either register a scoped capability here (with tests in
- * `shop-studio/check.mjs`) OR declare `not agent-exposed` in its `modules/pN-*/README.md`.
+ * `shop-studio/check.mjs`) OR declare `not agent-exposed` in its piece README under `modules/`.
  * Never let an AI agent scrape raw DOM labels or bypass role/shopId checks.
  */
 
@@ -115,7 +115,7 @@ export function normalizePublicProduct(shop, product) {
     sellBy: product.sellBy || "",
     photo: product.photo || "",
     tags,
-    href: `#/shop/${shop.slug}`,
+    href: "#/shop/" + shop.slug,
   };
 }
 
@@ -141,7 +141,7 @@ export function createAiToolRunner({ listPublishedShops, getShopDraft, getSeller
         if (wantedCat && item.category.toLowerCase() !== wantedCat) continue;
         if (wantedTags.length && !wantedTags.every((t) => item.tags.includes(t))) continue;
 
-        const haystack = `${item.name} ${item.category} ${item.shopName} ${item.tags.join(" ")}`.toLowerCase();
+        const haystack = [item.name, item.category, item.shopName, ...item.tags].join(" ").toLowerCase();
         if (tokens.length && !tokens.every((tok) => haystack.includes(tok))) continue;
         matches.push(item);
       }
@@ -219,10 +219,10 @@ export function createAiToolRunner({ listPublishedShops, getShopDraft, getSeller
     const shop = getShopDraft(targetShopId);
     if (!shop) throw Object.assign(new Error("Shop not found"), { code: 404 });
     if (skin !== null && !VALID_SKINS.has(skin)) {
-      throw Object.assign(new Error(`Unsupported theme skin: ${skin}`), { code: 400 });
+      throw Object.assign(new Error("Unsupported theme skin: " + skin), { code: 400 });
     }
     if (frame !== null && !VALID_FRAMES.has(frame)) {
-      throw Object.assign(new Error(`Unsupported frame recipe: ${frame}`), { code: 400 });
+      throw Object.assign(new Error("Unsupported frame recipe: " + frame), { code: 400 });
     }
     if (skin !== null) applyThemeSkinOnly(shop, skin);
     if (frame !== null) applyFrameChoice(shop, frame);
