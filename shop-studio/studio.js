@@ -66,11 +66,11 @@ const CATALOG_SEEDS = {
     deliveryFeeCents: 2500,
     deliveryNote: "Tracked local courier within 48 hours",
     products: [
-      { id: "c-1", name: "Unbleached Linen Overshirt & Merino Set", category: "Apparel", cents: 24000, qty: 4, sellBy: "", photo: "./photos/japandi-cloth-linen.jpg" },
-      { id: "c-2", name: "Speckled Stoneware Mug & Creamer Pitcher", category: "Coffee & Mugs", cents: 14800, qty: 7, sellBy: "", photo: "./photos/japandi-mug-cup.jpg" },
-      { id: "c-3", name: "Tailored Oatmeal Wool Blazer & Trousers", category: "Apparel", cents: 32000, qty: 2, sellBy: "", photo: "./photos/japandi-cloth-coat.jpg" },
-      { id: "c-4", name: "Ribbed Oat-Glaze Coffee Dripper & Carafe", category: "Coffee & Mugs", cents: 21500, qty: 5, sellBy: "", photo: "./photos/japandi-mug-pour.jpg" },
-      { id: "c-5", name: "Tan Leather Slippers & Heavy Canvas Tote", category: "Home & Goods", cents: 16500, qty: 5, sellBy: "", photo: "./photos/japandi-cloth-tote.jpg" },
+      { id: "c-1", name: "Unbleached Linen Overshirt & Merino Set", category: "Apparel", cents: 24000, qty: 4, sellBy: "", photo: "./photos/japandi-cloth-linen.jpg", tags: ["apparel", "daily", "beige", "linen", "small-batch"] },
+      { id: "c-2", name: "Speckled Stoneware Mug & Creamer Pitcher", category: "Coffee & Mugs", cents: 14800, qty: 7, sellBy: "", photo: "./photos/japandi-mug-cup.jpg", tags: ["mugs", "handmade", "daily", "beige", "stoneware"] },
+      { id: "c-3", name: "Tailored Oatmeal Wool Blazer & Trousers", category: "Apparel", cents: 32000, qty: 2, sellBy: "", photo: "./photos/japandi-cloth-coat.jpg", tags: ["apparel", "beige", "wool", "small-batch"] },
+      { id: "c-4", name: "Ribbed Oat-Glaze Coffee Dripper & Carafe", category: "Coffee & Mugs", cents: 21500, qty: 5, sellBy: "", photo: "./photos/japandi-mug-pour.jpg", tags: ["mugs", "handmade", "daily", "beige", "ceramic"] },
+      { id: "c-5", name: "Tan Leather Slippers & Heavy Canvas Tote", category: "Home & Goods", cents: 16500, qty: 5, sellBy: "", photo: "./photos/japandi-cloth-tote.jpg", tags: ["carry", "daily", "brown", "leather", "canvas"] },
     ],
   },
   fruits: {
@@ -84,11 +84,11 @@ const CATALOG_SEEDS = {
     deliveryFeeCents: 3000,
     deliveryNote: "Chilled same-day van delivery across Kowloon & HK Island",
     products: [
-      { id: "f-1", name: "Waxed Sage Canvas Daypack & Steel Canteen", category: "Hiking & Outdoor", cents: 38000, qty: 5, sellBy: "", photo: "./photos/theme-nature-hike.jpg" },
-      { id: "f-2", name: "Sweet Basket Cherries & Strawberries Bowl", category: "Fresh Fruit", cents: 6800, qty: 14, sellBy: "2026-12-06", photo: "./photos/japandi-fruit-berries.jpg" },
-      { id: "f-3", name: "Leaf-On Valencia Oranges & Meyer Lemons", category: "Fresh Fruit", cents: 4800, qty: 18, sellBy: "2026-12-14", photo: "./photos/japandi-fruit-citrus.jpg" },
-      { id: "f-4", name: "Golden Conference Pears & Muscat Grapes", category: "Farm Produce", cents: 5800, qty: 9, sellBy: "2026-12-10", photo: "./photos/japandi-fruit-pears.jpg" },
-      { id: "f-5", name: "Orchard Figs, Apples & Morning Sourdough", category: "Farm Produce", cents: 6200, qty: 3, sellBy: "2026-12-05", photo: "./photos/japandi-fruit-figs.jpg" },
+      { id: "f-1", name: "Waxed Sage Canvas Daypack & Steel Canteen", category: "Hiking & Outdoor", cents: 38000, qty: 5, sellBy: "", photo: "./photos/theme-nature-hike.jpg", tags: ["outdoor", "outdoor-trip", "green", "canvas", "steel"] },
+      { id: "f-2", name: "Sweet Basket Cherries & Strawberries Bowl", category: "Fresh Fruit", cents: 6800, qty: 14, sellBy: "2026-12-06", photo: "./photos/japandi-fruit-berries.jpg", tags: ["produce", "fresh", "vegetarian", "red", "local-farm"] },
+      { id: "f-3", name: "Leaf-On Valencia Oranges & Meyer Lemons", category: "Fresh Fruit", cents: 4800, qty: 18, sellBy: "2026-12-14", photo: "./photos/japandi-fruit-citrus.jpg", tags: ["produce", "fresh", "vegetarian", "yellow", "local-farm"] },
+      { id: "f-4", name: "Golden Conference Pears & Muscat Grapes", category: "Farm Produce", cents: 5800, qty: 9, sellBy: "2026-12-10", photo: "./photos/japandi-fruit-pears.jpg", tags: ["produce", "fresh", "vegetarian", "green", "local-farm"] },
+      { id: "f-5", name: "Orchard Figs, Apples & Morning Sourdough", category: "Farm Produce", cents: 6200, qty: 3, sellBy: "2026-12-05", photo: "./photos/japandi-fruit-figs.jpg", tags: ["produce", "bakery", "fresh", "seasonal", "local-farm"] },
     ],
   },
   mugs: {
@@ -102,10 +102,10 @@ const CATALOG_SEEDS = {
     deliveryFeeCents: 2800,
     deliveryNote: "Padded eco-box courier delivery within 2–3 days",
     products: [
-      { id: "m-1", name: "Speckled Stoneware Mug & Creamer Pitcher", category: "Daily Mugs", cents: 14800, qty: 7, sellBy: "", photo: "./photos/japandi-mug-cup.jpg" },
-      { id: "m-2", name: "Sand-Glazed Clay Teapot & Espresso Pair", category: "Teaware", cents: 26000, qty: 2, sellBy: "", photo: "./photos/japandi-mug-teapot.jpg" },
-      { id: "m-3", name: "Ribbed Oat-Glaze Coffee Dripper & Carafe", category: "Daily Mugs", cents: 21500, qty: 5, sellBy: "", photo: "./photos/japandi-mug-pour.jpg" },
-      { id: "m-4", name: "Charcoal Stoneware Matcha Bowl & Tumbler", category: "Studio Editions", cents: 19000, qty: 4, sellBy: "", photo: "./photos/japandi-mug-matcha.jpg" },
+      { id: "m-1", name: "Speckled Stoneware Mug & Creamer Pitcher", category: "Daily Mugs", cents: 14800, qty: 7, sellBy: "", photo: "./photos/japandi-mug-cup.jpg", tags: ["mugs", "handmade", "daily", "beige", "stoneware"] },
+      { id: "m-2", name: "Sand-Glazed Clay Teapot & Espresso Pair", category: "Teaware", cents: 26000, qty: 2, sellBy: "", photo: "./photos/japandi-mug-teapot.jpg", tags: ["mugs", "handmade", "gift", "beige", "ceramic"] },
+      { id: "m-3", name: "Ribbed Oat-Glaze Coffee Dripper & Carafe", category: "Daily Mugs", cents: 21500, qty: 5, sellBy: "", photo: "./photos/japandi-mug-pour.jpg", tags: ["mugs", "handmade", "daily", "white", "ceramic"] },
+      { id: "m-4", name: "Charcoal Stoneware Matcha Bowl & Tumbler", category: "Studio Editions", cents: 19000, qty: 4, sellBy: "", photo: "./photos/japandi-mug-matcha.jpg", tags: ["mugs", "handmade", "black", "stoneware", "small-batch"] },
     ],
   },
   mono: {
@@ -119,10 +119,10 @@ const CATALOG_SEEDS = {
     deliveryFeeCents: 2500,
     deliveryNote: "Express monochrome parcel within 24 hours",
     products: [
-      { id: "mn-1", name: "Structured Charcoal & Chalk Technical Jacket", category: "Outerwear", cents: 42000, qty: 3, sellBy: "", photo: "./photos/theme-mono-cool.jpg?v=30" },
-      { id: "mn-2", name: "Matte Charcoal Stoneware Vessel Pair", category: "Objects", cents: 19000, qty: 6, sellBy: "", photo: "./photos/japandi-mug-matcha.jpg" },
-      { id: "mn-3", name: "Monochrome Tailored Coat & Pleated Trouser", category: "Outerwear", cents: 34000, qty: 2, sellBy: "", photo: "./photos/japandi-cloth-coat.jpg" },
-      { id: "mn-4", name: "Heavyweight Minimalist Studio Tote", category: "Carry", cents: 16500, qty: 8, sellBy: "", photo: "./photos/japandi-cloth-tote.jpg" },
+      { id: "mn-1", name: "Structured Charcoal & Chalk Technical Jacket", category: "Outerwear", cents: 42000, qty: 3, sellBy: "", photo: "./photos/theme-mono-cool.jpg?v=30", tags: ["apparel", "daily", "black", "grey", "small-batch"] },
+      { id: "mn-2", name: "Matte Charcoal Stoneware Vessel Pair", category: "Objects", cents: 19000, qty: 6, sellBy: "", photo: "./photos/japandi-mug-matcha.jpg", tags: ["handmade", "gift", "black", "stoneware"] },
+      { id: "mn-3", name: "Monochrome Tailored Coat & Pleated Trouser", category: "Outerwear", cents: 34000, qty: 2, sellBy: "", photo: "./photos/japandi-cloth-coat.jpg", tags: ["apparel", "grey", "wool", "small-batch"] },
+      { id: "mn-4", name: "Heavyweight Minimalist Studio Tote", category: "Carry", cents: 16500, qty: 8, sellBy: "", photo: "./photos/japandi-cloth-tote.jpg", tags: ["carry", "daily", "white", "canvas"] },
     ],
   },
   holiday: {
@@ -1592,6 +1592,15 @@ function productsView() {
           h("label", { for: "sell-by" }, ["Sell-by / harvest date (optional)"]),
           h("input", { id: "sell-by", name: "sell-by", type: "date" }),
         ]),
+        h("fieldset", { class: "field" }, [
+          h("legend", {}, ["AI discovery tags (optional checkboxes)"]),
+          h("div", { class: "dock-chips" }, [
+            "handmade", "gift", "fresh", "local-farm", "elder-made", "upcycled", "blue", "green", "black", "beige",
+          ].map((tag) => h("label", { class: "check-line" }, [
+            h("input", { type: "checkbox", name: "product-tag", value: tag }),
+            tag,
+          ]))),
+        ]),
         h("button", { type: "submit", class: "primary full-btn" }, ["Add product to draft"]),
       ]),
     ]),
@@ -2338,6 +2347,7 @@ function saveProduct(form) {
     form.querySelector("[aria-invalid='true']").focus();
     return;
   }
+  const tags = [...form.querySelectorAll("input[name='product-tag']:checked")].map((el) => el.value);
   shop.products.push({
     id: `p-${crypto.randomUUID()}`,
     name,
@@ -2346,6 +2356,7 @@ function saveProduct(form) {
     qty,
     sellBy: form.querySelector("#sell-by").value,
     photo: defaultPhotoFor(shop),
+    tags,
   });
   shop.lastSaved = "Draft saved just now";
   render();

@@ -27,6 +27,7 @@ Full spec: [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md) & [`docs/PAYMENT-APPRO
 - **Fulfilment:** Every shop supports **Free Neighbourhood Pickup** OR **Seller-arranged Local Delivery** (delivery requires contact + address).
 - **Accessibility (v1):** Keep global **Font size (`A- / A / A+`)** and **High contrast** toggles working on every screen, minimum ~44px touch targets, 200% browser zoom support, and `prefers-reduced-motion` respect.
 - **Security:** Never hardcode secrets/tokens/passwords; never pass user input to `innerHTML` (use `h()`/`textContent`); store/calculate all money in **integer HKD cents** (`centsFromPrice`, `formatHkd`); enforce authorization server-side by authenticated `{actorRole, userId, shopId}`.
+- **AI-Agent Readiness (Mandatory):** Read [`docs/AI-AGENT-READINESS.md`](docs/AI-AGENT-READINESS.md) and [`contracts/ai-capabilities.js`](contracts/ai-capabilities.js). Use controlled `TAG_TAXONOMY` tags for product discovery and **scoped capabilities** (never DOM scraping) for Customer AI and Shop Owner AI. Every new feature must either register a tested capability in `contracts/ai-capabilities.js` or declare **`not agent-exposed`** in its `modules/pN-*/README.md`. Seller AI tools bind to authenticated `actor.shopId` and are `read_only` or `draft_only` (never auto-publish or auto-confirm payments).
 
 ---
 

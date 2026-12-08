@@ -15,6 +15,8 @@ Free English storefront builder and sub-page host (`mainsite.com/<shopslug>`) fo
 | **[AGENTS.md](AGENTS.md)** | **Read first** — locked rules, 7 themes × 6 frames, 8-piece ownership |
 | **[CONTRIBUTING.md](CONTRIBUTING.md)** | **How to contribute** — branch → PR → **Lead (`kin-hui`) only** reviews/merges |
 | **[contracts/types-and-events.js](contracts/types-and-events.js)** | Shared immutable `shopId` contracts, order states, RBAC & 2-shop test harness |
+| **[docs/AI-AGENT-READINESS.md](docs/AI-AGENT-READINESS.md)** | Mandatory product tag taxonomy & scoped AI capability rules for future Customer & Seller AI |
+| **[contracts/ai-capabilities.js](contracts/ai-capabilities.js)** | Controlled `TAG_TAXONOMY`, `AI_CAPABILITIES` registry & role-scoped AI tool runner |
 | **[docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)** | Locked client requirements from 2003 NGO Q&A |
 | **[docs/PAYMENT-APPROACH.md](docs/PAYMENT-APPROACH.md)** | Free HK QR payment flow (PayMe / FPS / AlipayHK) + privacy boundary |
 | **[docs/SHOP-STUDIO.md](docs/SHOP-STUDIO.md)** | Storefront studio architecture notes |

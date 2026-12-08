@@ -37,7 +37,7 @@ Teammates do **not** approve or merge PRs into `main`. The Lead is the only huma
 
 Do not change these in a teammate PR without Lead agreement in the PR body:
 
-- `contracts/types-and-events.js`
+- `contracts/types-and-events.js`, `contracts/ai-capabilities.js`
 - `shop-studio/tokens.css`, `shop-studio/base.css`
 - `shop-studio/studio.js` (shell / router / shared state)
 - `shop-studio/modules/frames.js` (themes & frames — P2 / Lead)
@@ -51,6 +51,7 @@ Do not change these in a teammate PR without Lead agreement in the PR body:
 - Identity = immutable **`shopId`**. Slugs are public addresses; unknown/removed slug → Not Found.
 - Privacy = NGO Admin never sees receipts, private orders, buyer lists, or seller earnings.
 - Themes (`skin`) change mood only; frames (`frame`) change layout only. Do not couple them.
+- **AI-Agent Readiness:** Follow [`docs/AI-AGENT-READINESS.md`](docs/AI-AGENT-READINESS.md). Use controlled `TAG_TAXONOMY` tags for product search and scoped capabilities in `contracts/ai-capabilities.js` (never DOM scraping). Every new feature must declare a tested capability or **`not agent-exposed`** in its piece README.
 - Zero build step for the frontend prototype. No unapproved bundlers or secret keys in client JS.
 
 ## What “done” means for a teammate PR

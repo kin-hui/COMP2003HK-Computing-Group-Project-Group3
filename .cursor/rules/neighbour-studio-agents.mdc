@@ -27,6 +27,7 @@ Work performed and approved by the Lead (`kin-hui`) in the Lead’s own Cursor s
 - Do not use `innerHTML` with user-controlled strings; use `h()` / `textContent`.
 - Do not expose receipts, private orders, buyer lists, or seller earnings to NGO Admin.
 - Keep theme (`skin`) independent of frame (`frame`).
+- Follow `docs/AI-AGENT-READINESS.md`: use controlled `TAG_TAXONOMY` tags for product discovery and scoped capabilities in `contracts/ai-capabilities.js` (never DOM scraping). Every new feature must either register a tested capability or state `not agent-exposed` in its piece README. Seller AI tools bind to authenticated `actor.shopId` and never auto-publish or auto-confirm payments.
 - Keep the frontend zero-build (vanilla ES modules). Do not add secrets to client code.
 
 ## Integration

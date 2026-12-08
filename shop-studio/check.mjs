@@ -11,6 +11,7 @@ import {
   undoFrameChoice,
 } from "./modules/frames.js";
 import { ROLES, ORDER_STATUSES, createContractStore } from "../contracts/types-and-events.js";
+import { AI_CAPABILITIES, CAPABILITY_EFFECTS, createAiToolRunner } from "../contracts/ai-capabilities.js";
 
 /* 1. Core studio helpers */
 assert.deepEqual([...THEMES], ["field", "bloom"]);
@@ -155,4 +156,74 @@ store.uploadReceipt(guest1, guestOrder.orderId, "receipt://guest1");
 store.confirmPayment(sellerB, guestOrder.orderId);
 assert.equal(store.getSellerReport(sellerB, "shopB").earningsCents, 42000);
 
-console.log("shop-studio checks passed (helpers + 6 frames + 2-shop contract)");
+/* 4. AI-Agent Readiness: Capability Registry + 2-Shop Scoped Tool Tests */
+assert.ok(AI_CAPABILITIES.length >= 5);
+for (const cap of AI_CAPABILITIES) {
+  assert.ok(cap.id && cap.owner && Array.isArray(cap.roles) && cap.roles.length > 0);
+  assert.ok(cap.scope && CAPABILITY_EFFECTS.includes(cap.effect));
+}
+
+const aiDrafts = {
+  shopA: {
+    id: "shopA",
+    slug: "tidecatch",
+    name: "Tide & Catch",
+    skin: "water",
+    design: { skin: "water", frame: "split-left", prevFrame: "", title: "Tide & Catch", story: "Pier gear" },
+    products: [
+      { id: "w-1", name: "Blue Reef Drybag", category: "Water Sports", cents: 8800, qty: 4, sellBy: "", tags: ["water-sports", "blue", "canvas"] },
+      { id: "w-2", name: "Sold-Out Blue Fin Set", category: "Water Sports", cents: 7500, qty: 0, sellBy: "", tags: ["water-sports", "blue"] },
+      { id: "w-3", name: "Untagged Coastal Hat", category: "Water Sports", cents: 6500, qty: 2, sellBy: "2026-12-20" },
+    ],
+    published: {
+      id: "shopA",
+      slug: "tidecatch",
+      name: "Tide & Catch",
+      design: { skin: "water", frame: "split-left", title: "Tide & Catch" },
+      products: [
+        { id: "w-1", name: "Blue Reef Drybag", category: "Water Sports", cents: 8800, qty: 4, sellBy: "", tags: ["water-sports", "blue", "canvas"] },
+        { id: "w-2", name: "Sold-Out Blue Fin Set", category: "Water Sports", cents: 7500, qty: 0, sellBy: "", tags: ["water-sports", "blue"] },
+        { id: "w-3", name: "Untagged Coastal Hat", category: "Water Sports", cents: 6500, qty: 2, sellBy: "2026-12-20" },
+      ],
+    },
+  },
+};
+const aiTools = createAiToolRunner({
+  listPublishedShops: () => [aiDrafts.shopA.published],
+  getShopDraft: (shopId) => aiDrafts[shopId] || null,
+  getSellerReport: (actor, shopId) => store.getSellerReport(actor, shopId),
+});
+
+// Customer AI: "find a blue item under HK$100" -> only in-stock match; untagged searchable by name; visualSearch discards photo
+const blueRes = aiTools.searchCatalog(buyer1, { tags: ["blue"], maxCents: 10000 });
+assert.equal(blueRes.count, 1);
+assert.equal(blueRes.matches[0].productId, "w-1");
+assert.equal(blueRes.matches[0].cents, 8800);
+const untaggedRes = aiTools.searchCatalog(buyer1, { query: "coastal hat" });
+assert.equal(untaggedRes.count, 1);
+assert.equal(untaggedRes.matches[0].productId, "w-3");
+const visRes = aiTools.visualSearch(buyer1, { detectedTags: ["blue", "canvas"] });
+assert.equal(visRes.count, 1);
+assert.equal(visRes.photoRetained, false);
+
+// Seller AI: stockSummary + salesSummary (confirmed sales only) + draft-only previewAppearance
+const stockRes = aiTools.stockSummary(sellerA, {});
+assert.equal(stockRes.totalProducts, 3);
+assert.equal(stockRes.outOfStock.length, 1);
+assert.equal(stockRes.lowStock.length, 1);
+assert.equal(stockRes.perishable.length, 1);
+const salesRes = aiTools.salesSummary(sellerA, {});
+assert.equal(salesRes.metricType, "confirmed_sales_only");
+assert.equal(salesRes.confirmedSalesCents, 14800);
+const prevRes = aiTools.previewAppearance(sellerA, { skin: "nature" });
+assert.equal(prevRes.draftSkin, "nature");
+assert.equal(prevRes.publishedChanged, false);
+assert.equal(aiDrafts.shopA.published.design.skin, "water"); // published untouched!
+
+// Security denials: Customer & NGO Admin cannot call seller sales; Seller A cannot query Seller B; invalid skin -> 400
+assert.throws(() => aiTools.salesSummary(buyer1, { shopId: "shopA" }), (err) => err.code === 403);
+assert.throws(() => aiTools.salesSummary(ngoAdmin, { shopId: "shopA" }), (err) => err.code === 403);
+assert.throws(() => aiTools.salesSummary(sellerA, { shopId: "shopB" }), (err) => err.code === 403);
+assert.throws(() => aiTools.previewAppearance(sellerA, { skin: "neon-purple" }), (err) => err.code === 400);
+
+console.log("shop-studio checks passed (helpers + 6 frames + 2-shop contract + AI capabilities)");
