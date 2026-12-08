@@ -120,9 +120,9 @@ const CATALOG_SEEDS = {
     deliveryNote: "Express monochrome parcel within 24 hours",
     products: [
       { id: "mn-1", name: "Structured Charcoal & Chalk Technical Jacket", category: "Outerwear", cents: 42000, qty: 3, sellBy: "", photo: "./photos/theme-mono-cool.jpg?v=30", tags: ["apparel", "daily", "black", "grey", "small-batch"] },
-      { id: "mn-2", name: "Matte Charcoal Stoneware Vessel Pair", category: "Objects", cents: 19000, qty: 6, sellBy: "", photo: "./photos/japandi-mug-matcha.jpg", tags: ["handmade", "gift", "black", "stoneware"] },
-      { id: "mn-3", name: "Monochrome Tailored Coat & Pleated Trouser", category: "Outerwear", cents: 34000, qty: 2, sellBy: "", photo: "./photos/japandi-cloth-coat.jpg", tags: ["apparel", "grey", "wool", "small-batch"] },
-      { id: "mn-4", name: "Heavyweight Minimalist Studio Tote", category: "Carry", cents: 16500, qty: 8, sellBy: "", photo: "./photos/japandi-cloth-tote.jpg", tags: ["carry", "daily", "white", "canvas"] },
+      { id: "mn-2", name: "Brushed Steel Studio Flask & Concrete Tray", category: "Objects", cents: 19000, qty: 6, sellBy: "", photo: "./photos/theme-mono-gear.jpg", tags: ["handmade", "gift", "black", "steel"] },
+      { id: "mn-3", name: "Architectural Matte Shell Parka", category: "Outerwear", cents: 34000, qty: 2, sellBy: "", photo: "./photos/theme-mono-cool.jpg?v=30", tags: ["apparel", "grey", "black", "small-batch"] },
+      { id: "mn-4", name: "Heavyweight Charcoal Studio Tote & Flask", category: "Carry", cents: 16500, qty: 8, sellBy: "", photo: "./photos/theme-mono-gear.jpg", tags: ["carry", "daily", "black", "grey", "canvas"] },
     ],
   },
   holiday: {
@@ -153,10 +153,10 @@ const CATALOG_SEEDS = {
     deliveryFeeCents: 4000,
     deliveryNote: "Insulated ice-pack van delivery within 3 hours",
     products: [
-      { id: "w-1", name: "Morning Pier Sea Bream, Tiger Prawns & Oysters", category: "Fresh Catch", cents: 22800, qty: 8, sellBy: "2026-12-03", photo: "./photos/theme-water-ocean.jpg" },
-      { id: "w-2", name: "Waterproof Coastal Drybag & Reef Fin Set", category: "Water Sports", cents: 31000, qty: 4, sellBy: "", photo: "./photos/theme-water-ocean.jpg" },
-      { id: "w-3", name: "Fresh Unwaxed Coastal Lemons (Seafood Pack)", category: "Pantry", cents: 3800, qty: 20, sellBy: "2026-12-14", photo: "./photos/japandi-fruit-citrus.jpg" },
-      { id: "w-4", name: "Heavy Canvas Beach & Pier Carry Tote", category: "Water Sports", cents: 15500, qty: 6, sellBy: "", photo: "./photos/japandi-cloth-tote.jpg" },
+      { id: "w-1", name: "Morning Pier Sea Bream, Tiger Prawns & Oysters", category: "Fresh Catch", cents: 22800, qty: 8, sellBy: "2026-12-03", photo: "./photos/theme-water-ocean.jpg", tags: ["seafood", "fresh", "blue", "coastal"] },
+      { id: "w-2", name: "Waterproof Coastal Drybag & Cobalt Reef Fins", category: "Water Sports", cents: 31000, qty: 4, sellBy: "", photo: "./photos/theme-water-gear.jpg", tags: ["outdoor", "outdoor-trip", "blue", "coastal"] },
+      { id: "w-3", name: "Nautical Navy Pier Canvas Tote & Steel Flask", category: "Water Sports", cents: 18500, qty: 9, sellBy: "", photo: "./photos/theme-water-tote.jpg", tags: ["carry", "outdoor-trip", "blue", "canvas"] },
+      { id: "w-4", name: "Sai Kung Chilled Sashimi & Ice-Pack Box", category: "Fresh Catch", cents: 26800, qty: 6, sellBy: "2026-12-03", photo: "./photos/theme-water-ocean.jpg", tags: ["seafood", "fresh", "blue", "coastal"] },
     ],
   },
   cartoon: {
@@ -246,8 +246,8 @@ const PRESET_GALLERY = [
     name: "Panoramic Editorial Showcase",
     tagline: "Edge-to-edge panoramic hero banner + overlaid headline + gallery row",
     coverPhoto: "./photos/theme-mono-cool.jpg?v=30",
-    secondaryPhoto: "./photos/japandi-mug-matcha.jpg",
-    mobilePhoto: "./photos/japandi-cloth-coat.jpg",
+    secondaryPhoto: "./photos/theme-mono-gear.jpg",
+    mobilePhoto: "./photos/theme-mono-gear.jpg",
     tags: ["Full-Bleed Hero Banner", "Overlaid Headline", "Shopify Prestige Style"],
     note: "Layout-first architecture: leads with one bold panoramic photograph spanning 100% width, followed by an airy collection row.",
     prompt: "Build a panoramic editorial magazine storefront with a full-bleed hero banner and minimalist product showcase.",
@@ -314,8 +314,8 @@ const PRESET_GALLERY = [
     name: "White, Grey & Black Studio",
     tagline: "Brushed steel, concrete grey & matte black for sleek everyday gear & objects",
     coverPhoto: "./photos/theme-mono-cool.jpg?v=30",
-    secondaryPhoto: "./photos/japandi-mug-matcha.jpg",
-    mobilePhoto: "./photos/japandi-cloth-coat.jpg",
+    secondaryPhoto: "./photos/theme-mono-gear.jpg",
+    mobilePhoto: "./photos/theme-mono-gear.jpg",
     tags: ["White / Concrete / Steel", "Panoramic Hero", "Architectural Cool"],
     note: "Sleek architectural minimalism in white, brushed silver, concrete grey, and matte black—uses the Full-Bleed Editorial layout.",
     prompt: "Create a cool monochrome white, grey, and black concept store for minimalist jackets, matte vessels, and studio carry goods.",
@@ -348,8 +348,8 @@ const PRESET_GALLERY = [
     name: "Water Sports & Fresh Catch",
     tagline: "Crisp coastal ice & ocean navy for surf/dive gear and fresh chilled fish",
     coverPhoto: "./photos/theme-water-ocean.jpg",
-    secondaryPhoto: "./photos/japandi-fruit-citrus.jpg",
-    mobilePhoto: "./photos/theme-water-ocean.jpg",
+    secondaryPhoto: "./photos/theme-water-gear.jpg",
+    mobilePhoto: "./photos/theme-water-tote.jpg",
     tags: ["Water Sports & Surf", "Fresh Fish & Seafood", "Chilled Ice Delivery"],
     note: "Cool ocean clarity using the 50/50 Split Hero for coastal water-sport gear, wet-market fish stalls, and chilled seafood.",
     prompt: "Create a water-tone storefront for fresh coastal fish, chilled seafood packs, and waterproof water-sport drybags.",
@@ -851,6 +851,211 @@ function tplCatalogBody(shop) {
   ]);
 }
 
+/* =========================================================
+   10 ADDITIONAL LAYOUT FRAME RENDERERS (Total: 16 Frames)
+   ========================================================= */
+function productCard(shop, product, ratioClass = "ratio-4-3") {
+  return h("li", { class: "savor-card" }, [
+    h("div", { class: `photo-frame ${ratioClass}` }, [
+      h("img", { src: product.photo || shop.preset, alt: product.name, loading: "lazy" }),
+      h("span", { class: `photo-badge num ${product.qty <= 2 ? "is-low" : ""}` }, [
+        product.qty <= 2 ? `Only ${product.qty} left` : `${product.qty} ready`,
+      ]),
+      h("span", { class: "rollover-pill" }, ["Quick view +"]),
+    ]),
+    h("div", { class: "savor-card-body" }, [
+      h("div", { class: "local-card-badges" }, [
+        h("span", { class: "slot-meta" }, [product.category || "Edition"]),
+        product.sellBy ? h("span", { class: "fresh-date" }, [`Best by ${product.sellBy}`]) : null,
+      ]),
+      h("p", { class: "tpl-product" }, [product.name]),
+      h("div", { class: "local-card-foot" }, [
+        h("span", { class: "price num" }, [formatHkd(product.cents)]),
+        h("span", { class: "card-arrow" }, ["→"]),
+      ]),
+    ]),
+  ]);
+}
+
+function tplExtraFrameBody(shop, frameId) {
+  const title = shop.design.title || shop.name;
+  const story = (shop.design.story || "").trim();
+  const products = shop.products || [];
+
+  if (frameId === "hero-centered") {
+    return h("div", { class: "tpl-body savor-theme" }, [
+      h("div", { class: "hero-centered-box" }, [
+        h("span", { class: "tpl-kicker" }, ["Centered Showcase"]),
+        h("h3", { class: "catalog-title" }, [title]),
+        story ? h("p", { class: "about-story-text" }, [story]) : null,
+        coverMedia(shop, title, "hero-centered-cover"),
+      ]),
+      h("div", { class: "savor-catalog" }, [
+        h("ul", { class: "savor-grid" }, products.map((p) => productCard(shop, p))),
+      ]),
+    ]);
+  }
+
+  if (frameId === "asymmetric-bento") {
+    const [lead, ...rest] = products;
+    return h("div", { class: "tpl-body savor-theme" }, [
+      h("div", { class: "strip-minimal-head" }, [
+        h("div", {}, [
+          h("span", { class: "tpl-kicker" }, ["Featured Spotlight"]),
+          h("h3", { class: "catalog-title" }, [title]),
+        ]),
+        story ? h("p", { class: "about-story-text" }, [story]) : null,
+      ]),
+      h("div", { class: "bento-spotlight-grid" }, [
+        lead ? h("ul", { class: "savor-grid is-one-col" }, [productCard(shop, lead, "ratio-4-3")]) : null,
+        h("div", { class: "bento-stack" }, rest.map((p) => h("div", { class: "journal-row" }, [
+          h("img", { class: "journal-thumb", src: p.photo || shop.preset, alt: p.name, loading: "lazy" }),
+          h("div", { class: "journal-main" }, [
+            h("span", { class: "slot-meta" }, [p.category || "Shop"]),
+            h("p", { class: "tpl-product" }, [p.name]),
+            h("span", { class: "price num" }, [formatHkd(p.cents)]),
+          ]),
+        ]))),
+      ]),
+    ]);
+  }
+
+  if (frameId === "list-story") {
+    return h("div", { class: "tpl-body catalog-theme" }, [
+      h("div", { class: "strip-minimal-head" }, [
+        h("div", {}, [
+          h("span", { class: "tpl-kicker" }, ["Journal List"]),
+          h("h3", { class: "catalog-title" }, [title]),
+          story ? h("p", { class: "about-story-text" }, [story]) : null,
+        ]),
+        h("span", { class: "cat-tag" }, [shop.design.pickup]),
+      ]),
+      h("ul", { class: "journal-list" }, products.map((p) => h("li", { class: "journal-row" }, [
+        h("img", { class: "journal-thumb", src: p.photo || shop.preset, alt: p.name, loading: "lazy" }),
+        h("div", { class: "journal-main" }, [
+          h("span", { class: "slot-meta" }, [`${p.category || "Item"} · ${p.qty} ready`]),
+          h("p", { class: "tpl-product" }, [p.name]),
+        ]),
+        h("strong", { class: "price num" }, [formatHkd(p.cents)]),
+      ]))),
+    ]);
+  }
+
+  if (frameId === "compact-rows") {
+    return h("div", { class: "tpl-body catalog-theme" }, [
+      h("div", { class: "catalog-ticker" }, [
+        h("span", {}, [`Quick Menu · ${title}`]),
+        h("span", {}, [shop.design.pickup]),
+      ]),
+      story ? h("div", { class: "editorial-story-band" }, [h("p", { class: "about-story-text" }, [story])]) : null,
+      h("ul", { class: "compact-menu-list" }, products.map((p) => h("li", { class: "compact-row" }, [
+        h("div", { class: "compact-row-left" }, [
+          h("img", { class: "compact-thumb", src: p.photo || shop.preset, alt: p.name, loading: "lazy" }),
+          h("div", {}, [
+            h("strong", { class: "tpl-product" }, [p.name]),
+            h("div", { class: "slot-meta" }, [`${p.category || "Menu"} · ${p.qty} left`]),
+          ]),
+        ]),
+        h("span", { class: "price num" }, [formatHkd(p.cents)]),
+      ]))),
+    ]);
+  }
+
+  if (frameId === "gallery-masonry") {
+    return h("div", { class: "tpl-body savor-theme" }, [
+      h("div", { class: "strip-minimal-head" }, [
+        h("h3", { class: "catalog-title" }, [title]),
+        story ? h("p", { class: "about-story-text" }, [story]) : null,
+      ]),
+      h("ul", { class: "gallery-masonry-grid" }, products.map((p) => productCard(shop, p, "ratio-4-5"))),
+    ]);
+  }
+
+  if (frameId === "story-sidebar") {
+    return h("div", { class: "tpl-body savor-theme" }, [
+      h("div", { class: "story-sidebar-layout" }, [
+        h("aside", { class: "sidebar-story-box" }, [
+          coverMedia(shop, title, "catalog-mini-cover"),
+          h("span", { class: "tpl-kicker" }, ["About our shop"]),
+          h("h3", { class: "catalog-title" }, [title]),
+          story ? h("p", { class: "about-story-text" }, [story]) : null,
+          h("p", { class: "slot-meta" }, [shop.design.pickup]),
+        ]),
+        h("ul", { class: "savor-grid is-two-col" }, products.map((p) => productCard(shop, p))),
+      ]),
+    ]);
+  }
+
+  if (frameId === "poster-split") {
+    return h("div", { class: "tpl-body savor-theme" }, [
+      h("div", { class: "poster-split-layout" }, [
+        coverMedia(shop, title, "poster-cover-tall"),
+        h("div", { class: "bento-stack" }, [
+          h("span", { class: "tpl-kicker" }, ["Tall Poster Hero"]),
+          h("h3", { class: "catalog-title" }, [title]),
+          story ? h("p", { class: "about-story-text" }, [story]) : null,
+          ...products.map((p) => h("div", { class: "compact-row" }, [
+            h("div", { class: "compact-row-left" }, [
+              h("img", { class: "compact-thumb", src: p.photo || shop.preset, alt: p.name, loading: "lazy" }),
+              h("strong", { class: "tpl-product" }, [p.name]),
+            ]),
+            h("span", { class: "price num" }, [formatHkd(p.cents)]),
+          ])),
+        ]),
+      ]),
+    ]);
+  }
+
+  if (frameId === "strip-minimal") {
+    return h("div", { class: "tpl-body savor-theme" }, [
+      h("div", { class: "strip-minimal-head" }, [
+        h("div", {}, [
+          h("h3", { class: "catalog-title" }, [title]),
+          story ? h("p", { class: "about-story-text" }, [story]) : null,
+        ]),
+        h("div", { class: "local-links" }, categoriesFor(shop).map((cat) => h("span", { class: "cat-tag" }, [cat]))),
+      ]),
+      h("div", { class: "rail-cover-wrap" }, [coverMedia(shop, title, "rail-cover-inner")]),
+      h("div", { class: "savor-catalog" }, [
+        h("ul", { class: "savor-grid" }, products.map((p) => productCard(shop, p))),
+      ]),
+    ]);
+  }
+
+  if (frameId === "market-board") {
+    return h("div", { class: "tpl-body catalog-theme" }, [
+      h("div", { class: "catalog-ticker" }, [
+        h("span", {}, [`Market Board · ${shop.design.pickup}`]),
+        h("span", { class: "num" }, [`Delivery ${formatHkd(shop.design.deliveryFeeCents)}`]),
+      ]),
+      h("div", { class: "strip-minimal-head" }, [
+        h("h3", { class: "catalog-title" }, [title]),
+        h("div", { class: "local-links" }, categoriesFor(shop).map((cat) => h("span", { class: "cat-tag" }, [cat]))),
+      ]),
+      h("div", { class: "savor-catalog" }, [
+        h("ul", { class: "savor-grid is-two-col" }, products.map((p) => productCard(shop, p))),
+      ]),
+    ]);
+  }
+
+  // duo-feature
+  const topTwo = products.slice(0, 2);
+  const restDuo = products.slice(2);
+  return h("div", { class: "tpl-body savor-theme" }, [
+    h("div", { class: "strip-minimal-head" }, [
+      h("div", {}, [
+        h("span", { class: "tpl-kicker" }, ["Dual Highlight"]),
+        h("h3", { class: "catalog-title" }, [title]),
+      ]),
+      story ? h("p", { class: "about-story-text" }, [story]) : null,
+    ]),
+    h("ul", { class: "duo-feature-grid" }, topTwo.map((p) => productCard(shop, p))),
+    restDuo.length ? h("div", { class: "savor-catalog" }, [
+      h("ul", { class: "savor-grid" }, restDuo.map((p) => productCard(shop, p))),
+    ]) : null,
+  ]);
+}
+
 function tplStorefrontBody(shop, interactive) {
   const frameId = normalizeFrameId(shop.design.frame || shop.design.variant || (shop.design.theme === "field" ? "rail-shelf" : "split-left"));
   if (frameId === "rail-shelf") return tplShowroomRail(shop, interactive);
@@ -858,7 +1063,8 @@ function tplStorefrontBody(shop, interactive) {
   if (frameId === "editorial-story") return tplEditorialBody(shop, { storyCard: true });
   if (frameId === "catalog-first") return tplCatalogBody(shop);
   if (frameId === "split-right") return tplSavorBody(shop, { mirrored: true });
-  return tplSavorBody(shop, { mirrored: false });
+  if (frameId === "split-left") return tplSavorBody(shop, { mirrored: false });
+  return tplExtraFrameBody(shop, frameId);
 }
 
 function tplStockBody(shop) {
@@ -1475,8 +1681,8 @@ function designView() {
       h("form", { id: "details-form", class: "details-drawer" }, [
         h("h2", {}, ["Storefront Settings"]),
         h("div", { class: "field" }, [
-          h("label", {}, ["1. Theme (color & mood only)"]),
-          h("div", { class: "dock-chips" }, THEME_SKINS_META.map((skin) => h("button", {
+          h("label", {}, [`1. Theme (${THEME_SKINS_META.length} color palettes — color & mood)`]),
+          h("div", { class: "dock-chips customize-chips-scroll" }, THEME_SKINS_META.map((skin) => h("button", {
             class: `chip skin-chip ${activeSkin === skin.id ? "is-on" : ""}`,
             "aria-pressed": String(activeSkin === skin.id),
             "data-action": "use-skin",
@@ -1487,7 +1693,7 @@ function designView() {
           ]))),
         ]),
         h("div", { class: "field" }, [
-          h("label", {}, ["2. Page frame (layout structure)"]),
+          h("label", {}, [`2. Page frame (${FRAME_RECIPES.length} layout variations)`]),
           h("div", { class: "frame-toolbar" }, [
             h("button", {
               id: "btn-shuffle-frame",
@@ -1500,7 +1706,7 @@ function designView() {
             }, ["Undo"]),
           ]),
           h("p", { class: "slot-meta" }, [`Current frame: ${activeRecipe.label} — ${activeRecipe.shortDesc}`]),
-          h("div", { class: "dock-chips" }, FRAME_RECIPES.map((frame) => h("button", {
+          h("div", { class: "dock-chips customize-chips-scroll" }, FRAME_RECIPES.map((frame) => h("button", {
             class: `chip ${activeFrame === frame.id ? "is-on" : ""}`,
             "aria-pressed": String(activeFrame === frame.id),
             "data-action": "use-frame",
@@ -1523,6 +1729,7 @@ function designView() {
           h("label", { for: "photo" }, ["Cover picture (optional, max 2 MB)"]),
           h("input", { id: "photo", name: "photo", type: "file", accept: "image/*" }),
           h("div", { class: "frame-toolbar" }, [
+            h("button", { class: "chip", "data-action": "load-matching-photos" }, ["Load matching theme photos"]),
             h("button", { class: "chip", "data-action": "clear-cover" }, ["Use plain theme banner"]),
             h("button", { class: "chip", "data-action": "restore-cover" }, ["Restore starter photo"]),
           ]),
@@ -1926,17 +2133,55 @@ function takePhoto(input, shop) {
   }
   if (shop.photoUrl.startsWith("blob:")) URL.revokeObjectURL(shop.photoUrl);
   shop.photoUrl = URL.createObjectURL(file);
+  shop.hasCustomContent = true;
   shop.lastSaved = "Draft updated";
   say("Hero photo updated.");
   render();
 }
 
+const SKIN_TO_SEED_KEY = Object.freeze({
+  muji: "clothing",
+  nature: "fruits",
+  mono: "mono",
+  holiday: "holiday",
+  water: "water",
+  cartoon: "cartoon",
+  pet: "pet",
+  sage: "fruits",
+  terracotta: "mugs",
+  cobalt: "water",
+  lavender: "cartoon",
+  sand: "clothing",
+  rose: "mugs",
+  slate: "mono",
+  matcha: "fruits",
+  amber: "clothing",
+  midnight: "mono",
+});
+
+function applyDonorSeedToShop(shop, nicheKey) {
+  const donor = CATALOG_SEEDS[nicheKey] || CATALOG_SEEDS.clothing;
+  shop.niche = nicheKey;
+  shop.preset = donor.heroPhoto;
+  shop.photoUrl = donor.heroPhoto;
+  shop.name = donor.name;
+  shop.design.title = donor.title;
+  shop.design.story = donor.story;
+  shop.design.pickup = donor.pickup;
+  shop.design.deliveryFeeCents = donor.deliveryFeeCents;
+  shop.design.deliveryNote = donor.deliveryNote;
+  shop.products = donor.products.map((p) => ({ ...p }));
+}
+
 function applyPresetToShop(preset) {
   const shop = current();
-  const donor = CATALOG_SEEDS[preset.niche] || CATALOG_SEEDS.clothing;
+  const donorKey = preset.niche || SKIN_TO_SEED_KEY[preset.skin] || "clothing";
+  const donor = CATALOG_SEEDS[donorKey] || CATALOG_SEEDS.clothing;
   const targetSkin = preset.skin || donor.skin || "muji";
-  // Never overwrite an existing shop's custom title, story, cover photo, or products!
   applyThemeSkinOnly(shop, targetSkin);
+  if (preset.axis === "product" && !shop.hasCustomContent) {
+    applyDonorSeedToShop(shop, donorKey);
+  }
   if (preset.axis === "layout") {
     const chosenFrame = normalizeFrameId(preset.variant);
     applyFrameChoice(shop, chosenFrame);
@@ -2018,10 +2263,29 @@ function onAction(event) {
     return;
   }
 
+  if (action === "load-matching-photos") {
+    const shop = current();
+    syncDetailsFormToDraft(shop);
+    const activeSkin = shop.design.skin || shop.skin || "muji";
+    const seedKey = SKIN_TO_SEED_KEY[activeSkin] || "clothing";
+    const donor = CATALOG_SEEDS[seedKey] || CATALOG_SEEDS.clothing;
+    shop.preset = donor.heroPhoto;
+    shop.photoUrl = donor.heroPhoto;
+    shop.products = shop.products.map((p, i) => ({
+      ...p,
+      photo: donor.products[i % donor.products.length].photo,
+    }));
+    shop.lastSaved = "Draft saved";
+    say(`Loaded matching starter photos for the ${activeSkin} color theme.`);
+    render();
+    return;
+  }
+
   if (action === "clear-cover") {
     const shop = current();
     syncDetailsFormToDraft(shop);
     shop.photoUrl = "__none__";
+    shop.hasCustomContent = true;
     shop.lastSaved = "Draft saved";
     render();
     return;
@@ -2177,6 +2441,7 @@ function onAction(event) {
   if (action === "save-draft") {
     const shop = current();
     syncDetailsFormToDraft(shop);
+    shop.hasCustomContent = true;
     shop.lastSaved = `Draft saved at ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
     say(`Draft saved for ${shop.name}. Live shop unchanged until Publish.`);
     render();
@@ -2329,6 +2594,7 @@ function saveDetails(form) {
   shop.design.story = form.querySelector("#shop-story").value.trim();
   shop.design.pickup = form.querySelector("#shop-pickup").value.trim() || shop.design.pickup;
   shop.design.deliveryFeeCents = feeCents;
+  shop.hasCustomContent = true;
   shop.lastSaved = "Draft saved just now";
   state.view = "products";
   render();
@@ -2358,6 +2624,7 @@ function saveProduct(form) {
     photo: defaultPhotoFor(shop),
     tags,
   });
+  shop.hasCustomContent = true;
   shop.lastSaved = "Draft saved just now";
   render();
 }
@@ -2376,6 +2643,7 @@ function saveStock(form) {
     bad.focus();
     return;
   }
+  shop.hasCustomContent = true;
   shop.lastSaved = "Draft saved just now";
   render();
 }

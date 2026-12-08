@@ -36,9 +36,9 @@ assert.equal(stockQty("-1"), null);
 assert.equal(stockQty("10000"), null);
 assert.equal(sumCents([{ qty: 2, cents: 8000 }]), 16000);
 
-/* 2. Decoupled Theme x 6 Phase-1 Frame Recipes */
-assert.equal(THEME_SKINS_META.length, 7);
-assert.equal(FRAME_RECIPES.length, 6);
+/* 2. Decoupled 17 Color Themes x 16 Vetted Frame Recipes */
+assert.equal(THEME_SKINS_META.length, 17);
+assert.equal(FRAME_RECIPES.length, 16);
 assert.equal(normalizeFrameId("rail"), "rail-shelf");
 assert.equal(normalizeFrameId("editorial"), "editorial-banner");
 
@@ -48,35 +48,31 @@ const sampleShop = {
   photoUrl: "blob:custom-cover",
   design: { skin: "water", frame: "split-left", prevFrame: "", story: "Family kayak gear." },
 };
-// Theme change NEVER alters frame, cover photo, or story
-applyThemeSkinOnly(sampleShop, "nature");
-assert.equal(sampleShop.design.skin, "nature");
+// Theme change NEVER alters frame, cover photo, or story (including new palettes)
+applyThemeSkinOnly(sampleShop, "midnight");
+assert.equal(sampleShop.design.skin, "midnight");
 assert.equal(sampleShop.design.frame, "split-left");
 assert.equal(sampleShop.photoUrl, "blob:custom-cover");
 assert.equal(sampleShop.design.story, "Family kayak gear.");
 
-// Frame change records prevFrame and Undo restores it cleanly
-applyFrameChoice(sampleShop, "editorial-story");
-assert.equal(sampleShop.design.frame, "editorial-story");
+// Frame change records prevFrame and Undo restores it cleanly (including new frames)
+applyFrameChoice(sampleShop, "story-sidebar");
+assert.equal(sampleShop.design.frame, "story-sidebar");
 assert.equal(sampleShop.design.prevFrame, "split-left");
 assert.equal(undoFrameChoice(sampleShop), true);
 assert.equal(sampleShop.design.frame, "split-left");
 
 // Smart starter avoids repeating already-used frames for the same theme
-const existingNatureShops = [
-  { design: { skin: "nature", frame: "split-left" } },
-  { design: { skin: "nature", frame: "split-right" } },
-  { design: { skin: "nature", frame: "editorial-banner" } },
-  { design: { skin: "nature", frame: "editorial-story" } },
-  { design: { skin: "nature", frame: "rail-shelf" } },
-];
-assert.equal(pickSmartStartingFrame("nature", existingNatureShops, () => 0), "catalog-first");
+const existingNatureShops = FRAME_RECIPES.slice(0, 15).map((f) => ({
+  design: { skin: "nature", frame: f.id },
+}));
+assert.equal(pickSmartStartingFrame("nature", existingNatureShops, () => 0), FRAME_RECIPES[15].id);
 
-// Non-repeating shuffle visits all 6 frames without repeats
+// Non-repeating shuffle visits all 16 frames without repeats
 let cur = "split-left";
 let seen = [cur];
 const visited = new Set([cur]);
-for (let i = 0; i < 5; i++) {
+for (let i = 0; i < 15; i++) {
   const step = nextShuffleFrame(cur, seen, () => 0);
   assert.notEqual(step.frame, cur);
   assert.equal(visited.has(step.frame), false);
@@ -84,7 +80,7 @@ for (let i = 0; i < 5; i++) {
   cur = step.frame;
   seen = step.seenFrames;
 }
-assert.equal(visited.size, 6);
+assert.equal(visited.size, 16);
 
 /* 3. Two-Shop Executable Integration Contract Test */
 const store = createContractStore([
@@ -226,4 +222,4 @@ assert.throws(() => aiTools.salesSummary(ngoAdmin, { shopId: "shopA" }), (err) =
 assert.throws(() => aiTools.salesSummary(sellerA, { shopId: "shopB" }), (err) => err.code === 403);
 assert.throws(() => aiTools.previewAppearance(sellerA, { skin: "neon-purple" }), (err) => err.code === 400);
 
-console.log("shop-studio checks passed (helpers + 6 frames + 2-shop contract + AI capabilities)");
+console.log("shop-studio checks passed (helpers + 17 themes + 16 frames + 2-shop contract + AI capabilities)");

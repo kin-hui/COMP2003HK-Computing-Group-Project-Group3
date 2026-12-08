@@ -21,6 +21,16 @@ export const THEME_SKINS = Object.freeze([
   "water",
   "cartoon",
   "pet",
+  "sage",
+  "terracotta",
+  "cobalt",
+  "lavender",
+  "sand",
+  "rose",
+  "slate",
+  "matcha",
+  "amber",
+  "midnight",
 ]);
 
 export const FRAME_IDS = Object.freeze([
@@ -30,6 +40,16 @@ export const FRAME_IDS = Object.freeze([
   "editorial-story",
   "rail-shelf",
   "catalog-first",
+  "hero-centered",
+  "asymmetric-bento",
+  "list-story",
+  "compact-rows",
+  "gallery-masonry",
+  "story-sidebar",
+  "poster-split",
+  "strip-minimal",
+  "market-board",
+  "duo-feature",
 ]);
 
 export const ORDER_STATUSES = Object.freeze({
