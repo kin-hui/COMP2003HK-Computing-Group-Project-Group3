@@ -58,9 +58,18 @@ Do not change these in a teammate PR without Lead agreement in the PR body:
 
 - [ ] `node shop-studio/check.mjs` passes
 - [ ] Only owned piece files changed (or Lead-approved shared changes listed in PR)
+- [ ] Commits follow the Commit & Change-Tracking Rule below (one logical change per commit, descriptive subject, no vague `wip`/`update` messages)
 - [ ] PR describes: piece ID, what changed, how to test, risks
 - [ ] Live buyer/`#/shop/<slug>` behaviour still respects draft vs published rules where relevant
 - [ ] Requested review from **`kin-hui`**
+
+## Commit & Change-Tracking Rule (Mandatory for Humans & AI Agents)
+
+We rely on `git log --oneline` to track every feature, fix, and rule change across the project:
+
+1. **One logical change per commit** — split unrelated work into separate commits (e.g., AI-agent prep in one commit, theme/layout expansion in the next).
+2. **Descriptive commit subjects** — always describe *what changed* clearly (e.g., `feat(p4): add stock decrement lock`, `adding more variation of colors and layouts`, `fix(themes): match Water and Mono starter photos`). Never commit with vague messages (`update`, `fix`, `misc`, `wip`).
+3. **Verification before commit** — run `node shop-studio/check.mjs` before committing code changes, and confirm the live GitHub Pages site updates after pushing to `main`.
 
 ## Asking the Lead for help
 
