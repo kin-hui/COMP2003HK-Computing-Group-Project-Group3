@@ -67,9 +67,14 @@ Each piece has its own AI-agent handoff README. Edit **only** your owned files; 
 
 ## 5. Mandatory Git & Pre-PR Gate
 
+Full workflow: [`CONTRIBUTING.md`](CONTRIBUTING.md). Cursor agents also load [`.cursor/rules/neighbour-studio-agents.mdc`](.cursor/rules/neighbour-studio-agents.mdc).
+
 1. Branch from latest `main`: `git checkout main && git pull origin main && git checkout -b feat/<piece>-<topic>`
-2. Run checks before every commit and PR (must exit `0`):
+2. Run checks before every PR (must exit `0`):
    ```bash
    node shop-studio/check.mjs
    ```
-3. Open a Pull Request to `main` → requires **1 peer approval** → merge triggers automatic GitHub Pages redeploy.
+3. Open a Pull Request to `main` using the PR template → request review from **`@kin-hui` only**.
+4. **Lead (`kin-hui`) is the only human who reviews and merges teammate PRs.** Teammates do not approve or merge into `main`.
+5. **Lead exception:** Work done by the Lead in the Lead’s own Cursor session may be committed and pushed to `main` without teammate peer review.
+6. Merge to `main` triggers automatic GitHub Pages redeploy.

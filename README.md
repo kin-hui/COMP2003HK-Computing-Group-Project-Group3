@@ -12,11 +12,14 @@ Free English storefront builder and sub-page host (`mainsite.com/<shopslug>`) fo
 
 | Resource | Purpose |
 | --- | --- |
-| **[AGENTS.md](AGENTS.md)** | **Read first** — locked rules, 7 themes × 6 decoupled frames, 8-piece ownership, pre-PR gate |
-| **[contracts/types-and-events.js](contracts/types-and-events.js)** | Shared immutable `shopId` contracts, order states, RBAC & 2-shop integration test harness |
+| **[AGENTS.md](AGENTS.md)** | **Read first** — locked rules, 7 themes × 6 frames, 8-piece ownership |
+| **[CONTRIBUTING.md](CONTRIBUTING.md)** | **How to contribute** — branch → PR → **Lead (`kin-hui`) only** reviews/merges |
+| **[contracts/types-and-events.js](contracts/types-and-events.js)** | Shared immutable `shopId` contracts, order states, RBAC & 2-shop test harness |
 | **[docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)** | Locked client requirements from 2003 NGO Q&A |
 | **[docs/PAYMENT-APPROACH.md](docs/PAYMENT-APPROACH.md)** | Free HK QR payment flow (PayMe / FPS / AlipayHK) + privacy boundary |
 | **[docs/SHOP-STUDIO.md](docs/SHOP-STUDIO.md)** | Storefront studio architecture notes |
+
+**Approval model:** Teammates open PRs; **only `@kin-hui` (Lead) reviews and merges.** Lead work from the Lead’s Cursor session may ship to `main` without teammate peer review.
 
 ### 8 Modular Work Pieces (Per-Piece AI Handoff Guides)
 

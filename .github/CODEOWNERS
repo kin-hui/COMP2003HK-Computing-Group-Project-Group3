@@ -1,0 +1,15 @@
+# CODEOWNERS — Lead-only approval for merges to main
+# GitHub usernames: https://github.com/kin-hui
+# Teammates open PRs; kin-hui reviews and merges.
+
+*       @kin-hui
+
+/contracts/                 @kin-hui
+/shop-studio/tokens.css     @kin-hui
+/shop-studio/base.css       @kin-hui
+/shop-studio/studio.js      @kin-hui
+/shop-studio/modules/       @kin-hui
+/AGENTS.md                  @kin-hui
+/CONTRIBUTING.md            @kin-hui
+/.github/                   @kin-hui
+/web/                       @kin-hui

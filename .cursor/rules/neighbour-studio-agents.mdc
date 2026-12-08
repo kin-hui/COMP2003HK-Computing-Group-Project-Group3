@@ -1,0 +1,34 @@
+---
+description: Enforce Neighbour Studio contribution and product rules for any AI agent in this repo
+alwaysApply: true
+---
+
+# Neighbour Studio — Agent Rules (COMP2003HK Group 3)
+
+Before editing code, read root `AGENTS.md`, then the relevant `modules/pN-*/README.md`.
+
+## Workflow
+
+1. Branch from latest `main`: `feat/<piece>-<topic>` (never commit feature work straight onto `main` as a teammate).
+2. Edit only the assigned piece’s owned files.
+3. Run `node shop-studio/check.mjs` and fix until exit `0` before opening a PR.
+4. Open a Pull Request to `main` using `.github/PULL_REQUEST_TEMPLATE.md`.
+5. Request review from `@kin-hui` only. Do not ask teammates to approve or merge.
+
+## Lead exception
+
+Work performed and approved by the Lead (`kin-hui`) in the Lead’s own Cursor session may be committed and pushed to `main` without teammate peer review.
+
+## Hard stops
+
+- Do not modify or delete `web/*`.
+- Do not change `contracts/types-and-events.js`, `shop-studio/tokens.css`, `shop-studio/base.css`, shared router/shell in `shop-studio/studio.js`, or theme/frame module `shop-studio/modules/frames.js` unless the Lead explicitly requested that change.
+- Do not use float for money; use integer HKD cents.
+- Do not use `innerHTML` with user-controlled strings; use `h()` / `textContent`.
+- Do not expose receipts, private orders, buyer lists, or seller earnings to NGO Admin.
+- Keep theme (`skin`) independent of frame (`frame`).
+- Keep the frontend zero-build (vanilla ES modules). Do not add secrets to client code.
+
+## Integration
+
+Preserve immutable `shopId` as the business key. Slugs are public routes only. Unknown or removed `#/shop/<slug>` must Not Found — never fall back to another shop. Respect draft vs published isolation for live buyer routes.
