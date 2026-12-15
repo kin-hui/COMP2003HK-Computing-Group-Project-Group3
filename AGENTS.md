@@ -5,6 +5,17 @@
 
 ---
 
+## 0. First-Time Setup & 4-Member Team Mindset (For Every Teammate's AI Agent)
+
+When a teammate shares this GitHub repo link with you:
+
+1. **Clone locally for offline development** — run `git clone https://github.com/kin-hui/COMP2003HK-Computing-Group-Project-Group3.git`, pull latest `main`, and work on a feature branch (`feat/<piece>-<topic>`). Never commit directly to `main` as a teammate.
+2. **Protect the project goal, direction & design** — verify before coding that your plan stays aligned with the 2003 NGO mission (free English storefront builder, HK$0.00 fee, direct seller QR, seller privacy) and the existing visual design system (neutral white host shell, `tokens.css`, 17 themes × 16 frames, vanilla ES modules with zero build step). Do **not** drift the design, restyle the shell, or introduce frameworks/bundlers.
+3. **Never break existing features** — run `node shop-studio/check.mjs` before and after your changes (must exit `0`) and test locally at `http://localhost:8767/shop-studio/`.
+4. **Collaborate like a 4-member team** — 4 teammates and their AI agents work in parallel on this repo. Keep code small, modular, and scoped to your assigned piece (`modules/pN-*`), avoid uncoordinated edits to shared files, and write clear commit descriptions so teammates and the Lead (`@kin-hui`) can review and merge smoothly.
+
+---
+
 ## 1. Product Summary & Live Prototype
 
 We are building **Neighbour Studio**, a free English web storefront builder and sub-page host for **2003 NGO** serving 50+ disadvantaged neighbourhood shops in Hong Kong (`mainsite.com/<shopslug>`, simulated locally via `#/shop/<slug>`).
@@ -36,15 +47,11 @@ Full spec: [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md) & [`docs/PAYMENT-APPRO
 To prevent similar neighbourhood shops from looking identical while keeping editing effortless for low-tech/elderly sellers:
 
 1. **Neutral White Host Shell:** The main builder stays clean neutral white (`#ffffff`, `#f5f6f8`, `#111318` primary CTAs, unified `Plus Jakarta Sans`).
-2. **Layer 1 — Theme (`skin` = Visual Mood Only):** 7 isolated storefront skins (`muji`, `nature`, `mono`, `holiday`, `water`, `cartoon`, `pet`). Changing theme changes colors/accents/feel only—**never** resets the seller's layout frame, cover photo, or story.
+2. **Layer 1 — Theme (`skin` = Visual Mood Only):** 17 isolated storefront skins (`muji`, `nature`, `mono`, `holiday`, `water`, `cartoon`, `pet`, `sage`, `terracotta`, `cobalt`, `lavender`, `sand`, `rose`, `slate`, `matcha`, `amber`, `midnight`). Changing theme changes colors/accents/feel only—**never** resets the seller's layout frame, cover photo, or story.
 3. **Layer 2 — Shop Identity (`coverPhoto` + `aboutStory`):** One guided **"About our shop"** prompt (*who you are, what you sell, why you opened*) + cover photo upload with theme-tinted fallback. Always readable text (never illegible over busy photos on mobile).
-4. **Layer 3 — 6 Vetted Phase-1 Frame Recipes (`frame` = Structure Only):**
-   - `split-left` (*Photo beside my story*)
-   - `split-right` (*Story beside my photo*)
-   - `editorial-banner` (*Big cover photo*)
-   - `editorial-story` (*Cover + story card*)
-   - `rail-shelf` (*Browse a shelf*)
-   - `catalog-first` (*Products first*)
+4. **Layer 3 — 16 Vetted Frame Recipes (`frame` = Structure Only):**
+   - Core 6: `split-left`, `split-right`, `editorial-banner`, `editorial-story`, `rail-shelf`, `catalog-first`
+   - Extended 10: `hero-centered`, `asymmetric-bento`, `list-story`, `compact-rows`, `gallery-masonry`, `story-sidebar`, `poster-split`, `strip-minimal`, `market-board`, `duo-feature`
    - New shops auto-start on the **least-used frame** for their theme (ties broken randomly, saved to draft). **`Try another look`** cycles remaining frames without repeats + 1-click **`Undo`**.
 
 ---
@@ -56,7 +63,7 @@ Each piece has its own AI-agent handoff README. Edit **only** your owned files; 
 | Piece | Owner | Handoff Guide | Core Responsibility |
 | --- | --- | --- | --- |
 | **P1** | Kenson (Lead) | [`modules/p1-host-auth/README.md`](modules/p1-host-auth/README.md) | Host shell, `#/shop/<slug>` router, `A-/A/A+` + High Contrast, 3-role auth, guest follow-up & account deletion |
-| **P2** | Kenson (Lead) | [`modules/p2-builder-themes/README.md`](modules/p2-builder-themes/README.md) | Theme chooser, 7 decoupled skins, 6 Phase-1 frame recipes, `Try another look` + `Undo`, cover + story |
+| **P2** | Kenson (Lead) | [`modules/p2-builder-themes/README.md`](modules/p2-builder-themes/README.md) | Theme chooser, 17 decoupled skins, 16 frame recipes, `Try another look` + `Undo`, cover + story |
 | **P3** | Member 2 | [`modules/p3-catalog-stock/README.md`](modules/p3-catalog-stock/README.md) | Products, integer cents, stock qty, sell-by windows, checkbox tags, in-shop seller promos |
 | **P4** | Member 2 | [`modules/p4-discovery-ai/README.md`](modules/p4-discovery-ai/README.md) | Categories, sort/filter, constrained AI text chat, visual/photo search |
 | **P5** | Member 3 | [`modules/p5-orders-qr/README.md`](modules/p5-orders-qr/README.md) | Per-shop cart/orders, price snapshots, pickup/delivery, seller QR, private receipt upload & seller-only confirmation |

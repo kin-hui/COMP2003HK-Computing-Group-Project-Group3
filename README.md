@@ -8,11 +8,53 @@ Free English storefront builder and sub-page host (`mainsite.com/<shopslug>`) fo
 - **Example Live Storefront (`NOIR / FORM`):** https://kin-hui.github.io/COMP2003HK-Computing-Group-Project-Group3/shop-studio/#/shop/noirform
 - **Earlier Mall Demo (Baseline, locked):** https://kin-hui.github.io/COMP2003HK-Computing-Group-Project-Group3/web/
 
-## Start Here (Teammates & AI Agents)
+---
+
+## For Teammates & Their AI Agents (Start Here When Given This Link!)
+
+> **New to vibe coding?** Just share this GitHub link with your AI coding agent (Cursor, Claude Code, Copilot, Codex, Windsurf) and tell it which piece you own (`P3`–`P8`).
+>
+> **If you are an AI agent reading this repository from a shared link, follow these 5 steps in order:**
+
+1. **Download a local copy for offline development first**
+   - Clone this repository to the user's computer, pull the latest `main`, and create a feature branch for their piece before editing anything:
+     ```bash
+     git clone https://github.com/kin-hui/COMP2003HK-Computing-Group-Project-Group3.git
+     cd COMP2003HK-Computing-Group-Project-Group3
+     git checkout -b feat/<piece>-<short-topic>
+     ```
+   - Verify the baseline works locally before writing code:
+     ```bash
+     node shop-studio/check.mjs
+     python -m http.server 8767
+     # Open http://localhost:8767/shop-studio/
+     ```
+2. **Verify and protect the project goal, direction & design (do not drift!)**
+   - Read [`AGENTS.md`](AGENTS.md), [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md), and the user's assigned piece README under `modules/pN-*/README.md`.
+   - Keep the **project goal** intact: free English storefront builder for 2003 NGO, HK$0.00 platform fee, direct seller QR (PayMe / FPS / AlipayHK), strict seller privacy boundary, and immutable `shopId`.
+   - Keep the **visual style & architecture** intact: clean neutral white host shell, `shop-studio/tokens.css`, `Plus Jakarta Sans`, 17 decoupled color themes × 16 vetted layout frames, accessible `A-/A/A+` + High Contrast, and **zero-build vanilla ES modules**. Do **not** redesign the shell, swap in React/Tailwind/bundlers, or alter existing themes/frames.
+3. **Never break anything that already works**
+   - Run `node shop-studio/check.mjs` before and after every change — it must exit `0`.
+   - Visually test affected flows in the local browser at `http://localhost:8767/shop-studio/`.
+   - Never modify or delete `web/*` (locked earlier mall demo).
+4. **Code & manage changes like a 4-member team**
+   - Remember **4 teammates (and their AI agents)** collaborate on this same codebase in parallel.
+   - Keep edits **small, modular, and scoped to your assigned piece's files** to avoid merge conflicts. Avoid modifying shared files (`contracts/*`, `shop-studio/tokens.css`, `shop-studio/studio.js`, `shop-studio/modules/frames.js`) unless coordinated with the Lead (`@kin-hui`).
+   - Group related changes naturally into commits with clear, descriptive messages (no vague `update`/`wip`) so everyone can track what changed in `git log`.
+5. **Submit via Pull Request to Lead (`@kin-hui`)**
+   - Push the feature branch and open a PR to `main` using `.github/PULL_REQUEST_TEMPLATE.md`, requesting review from **`@kin-hui` only**.
+
+### Copy-Paste Prompt for Teammates (Optional)
+
+> *"Please read `https://github.com/kin-hui/COMP2003HK-Computing-Group-Project-Group3`, clone a local copy to my computer, create a new branch for my piece (`P__`), and read `README.md`, `AGENTS.md`, and `modules/p__/README.md` before writing any code. Keep the project's existing goal, visual design, and architecture intact, make sure our changes don't break anything (`node shop-studio/check.mjs` must pass), and keep our code clean and modular for our 4-member team."*
+
+---
+
+## Project Reference Docs
 
 | Resource | Purpose |
 | --- | --- |
-| **[AGENTS.md](AGENTS.md)** | **Read first** — locked rules, 7 themes × 6 frames, 8-piece ownership |
+| **[AGENTS.md](AGENTS.md)** | **Read first** — locked rules, 17 themes × 16 frames, 8-piece ownership, 4-member team mindset |
 | **[CONTRIBUTING.md](CONTRIBUTING.md)** | **How to contribute** — branch → PR → **Lead (`kin-hui`) only** reviews/merges |
 | **[contracts/types-and-events.js](contracts/types-and-events.js)** | Shared immutable `shopId` contracts, order states, RBAC & 2-shop test harness |
 | **[docs/AI-AGENT-READINESS.md](docs/AI-AGENT-READINESS.md)** | Mandatory product tag taxonomy & scoped AI capability rules for future Customer & Seller AI |
@@ -26,7 +68,7 @@ Free English storefront builder and sub-page host (`mainsite.com/<shopslug>`) fo
 ### 8 Modular Work Pieces (Per-Piece AI Handoff Guides)
 
 1. [P1 — Host Shell, Auth & Account](modules/p1-host-auth/README.md) *(Kenson)*
-2. [P2 — Storefront Builder, Themes & 6 Frames](modules/p2-builder-themes/README.md) *(Kenson)*
+2. [P2 — Storefront Builder, 17 Themes & 16 Frames](modules/p2-builder-themes/README.md) *(Kenson)*
 3. [P3 — Catalog, Stock & Seller Promos](modules/p3-catalog-stock/README.md) *(Member 2)*
 4. [P4 — Discovery & AI Copilot](modules/p4-discovery-ai/README.md) *(Member 2)*
 5. [P5 — Cart, Orders, Seller QR & Fulfilment](modules/p5-orders-qr/README.md) *(Member 3)*

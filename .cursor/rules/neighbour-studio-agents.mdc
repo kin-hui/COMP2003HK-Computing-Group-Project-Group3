@@ -5,7 +5,14 @@ alwaysApply: true
 
 # Neighbour Studio — Agent Rules (COMP2003HK Group 3)
 
-Before editing code, read root `AGENTS.md`, then the relevant `modules/pN-*/README.md`.
+Before editing code, read root `README.md`, `AGENTS.md`, and the relevant `modules/pN-*/README.md`.
+
+## 4-Member Team & Non-Drift Mindset
+
+- **Work offline on a local clone & feature branch** (`feat/<piece>-<topic>`), never straight on `main` as a teammate.
+- **Do not drift the project goal, style, or architecture:** preserve the 2003 NGO mission, clean neutral white host shell, `tokens.css`, 17 themes × 16 frames, and zero-build vanilla ES modules.
+- **Never break existing functionality:** run `node shop-studio/check.mjs` before and after changes (must exit `0`) and verify locally before opening a PR.
+- **Respect parallel 4-member collaboration:** keep changes modular and scoped to the assigned piece's files so PRs merge cleanly with minimal conflicts.
 
 ## Workflow
 
