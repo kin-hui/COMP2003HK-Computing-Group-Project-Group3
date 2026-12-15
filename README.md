@@ -16,14 +16,23 @@ Free English storefront builder and sub-page host (`mainsite.com/<shopslug>`) fo
 >
 > **If you are an AI agent reading this repository from a shared link, follow these 5 steps in order:**
 
-1. **Download a local copy for offline development first**
-   - Clone this repository to the user's computer, pull the latest `main`, and create a feature branch for their piece before editing anything:
+1. **Download a local copy — and ALWAYS sync with latest `origin/main` before every session**
+   - **First time:** Clone this repository to the user's computer and create a feature branch for their piece:
      ```bash
      git clone https://github.com/kin-hui/COMP2003HK-Computing-Group-Project-Group3.git
      cd COMP2003HK-Computing-Group-Project-Group3
      git checkout -b feat/<piece>-<short-topic>
      ```
-   - Verify the baseline works locally before writing code:
+   - **Every time you resume work (especially after days or weeks away):** Never build on top of a stale local copy! Check how far behind `origin/main` you are and pull the latest online updates **before** editing:
+     ```bash
+     git fetch origin
+     git log --oneline HEAD..origin/main   # see what teammates/Lead updated while you were away
+     # If on main:
+     git pull --ff-only origin main
+     # If on your feature branch:
+     git merge origin/main
+     ```
+     Re-read any changed rules in `AGENTS.md` or `contracts/*`, never overwrite newer `origin/main` work, and verify the baseline works locally:
      ```bash
      node shop-studio/check.mjs
      python -m http.server 8767
@@ -46,7 +55,7 @@ Free English storefront builder and sub-page host (`mainsite.com/<shopslug>`) fo
 
 ### Copy-Paste Prompt for Teammates (Optional)
 
-> *"Please read `https://github.com/kin-hui/COMP2003HK-Computing-Group-Project-Group3`, clone a local copy to my computer, create a new branch for my piece (`P__`), and read `README.md`, `AGENTS.md`, and `modules/p__/README.md` before writing any code. Keep the project's existing goal, visual design, and architecture intact, make sure our changes don't break anything (`node shop-studio/check.mjs` must pass), and keep our code clean and modular for our 4-member team."*
+> *"Please read `https://github.com/kin-hui/COMP2003HK-Computing-Group-Project-Group3`, clone a local copy to my computer (or if I already have one, run `git fetch origin` and sync my branch with the latest `origin/main` so we never build on an old version!), create/use a branch for my piece (`P__`), and read `README.md`, `AGENTS.md`, and `modules/p__/README.md` before writing any code. Keep the project's existing goal, visual design, and architecture intact, make sure our changes don't break anything (`node shop-studio/check.mjs` must pass), and keep our code clean and modular for our 4-member team."*
 
 ---
 
