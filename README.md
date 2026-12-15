@@ -51,7 +51,7 @@ Free English storefront builder and sub-page host (`mainsite.com/<shopslug>`) fo
    - Keep edits **small, modular, and scoped to your assigned piece's files** to avoid merge conflicts. Avoid modifying shared files (`contracts/*`, `shop-studio/tokens.css`, `shop-studio/studio.js`, `shop-studio/modules/frames.js`) unless coordinated with the Lead (`@kin-hui`).
    - Group related changes naturally into commits with clear, descriptive messages (no vague `update`/`wip`) so everyone can track what changed in `git log`.
 5. **Submit via Pull Request to Lead (`@kin-hui`)**
-   - Push the feature branch and open a PR to `main` using `.github/PULL_REQUEST_TEMPLATE.md`, requesting review from **`@kin-hui` only**.
+   - **`main` is protected by a GitHub Branch Ruleset:** direct pushes to `main`, force pushes, and deletions are blocked for teammates. Always push your feature branch (`feat/<piece>-<short-topic>`) and open a PR to `main` using `.github/PULL_REQUEST_TEMPLATE.md`, requesting review from **`@kin-hui` only** (Code Owner approval is required to merge).
 
 ### Copy-Paste Prompt for Teammates (Optional)
 

@@ -16,7 +16,7 @@ Before editing code, read root `README.md`, `AGENTS.md`, and the relevant `modul
 
 ## Workflow
 
-1. Branch from latest `main`: `feat/<piece>-<topic>` (never commit feature work straight onto `main` as a teammate).
+1. Branch from latest `main`: `feat/<piece>-<topic>` (`main` is protected by a GitHub Branch Ruleset — direct pushes, force pushes, and deletions are blocked for teammates).
 2. Edit only the assigned piece’s owned files.
 3. Run `node shop-studio/check.mjs` and fix until exit `0` before opening a PR.
 4. Open a Pull Request to `main` using `.github/PULL_REQUEST_TEMPLATE.md`.

@@ -10,7 +10,7 @@
 | **Teammates (Members 2–4)** | Feature branch → Pull Request → **Lead (`kin-hui`) reviews and merges** |
 | **Lead (Kenson / `kin-hui`)** | May push/merge directly from Lead sessions; **no teammate peer approval required** |
 
-Teammates do **not** approve or merge PRs into `main`. The Lead is the only human approver because shared contracts, privacy, money, and theme/frame rules are easy to break without the full project context.
+Teammates do **not** approve or merge PRs into `main`. **`main` is enforced by an active GitHub Branch Ruleset** (no direct pushes, force pushes, or deletions; 1 required approval + Code Owner `@kin-hui` review; Repository Admin `@kin-hui` bypass enabled). The Lead is the only human approver because shared contracts, privacy, money, and theme/frame rules are easy to break without the full project context.
 
 ## Teammate + AI agent workflow (mandatory)
 
