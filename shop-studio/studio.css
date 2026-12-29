@@ -2923,3 +2923,55 @@ html.contrast dialog.inspect-dialog {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* =========================================================
+   MODULE 2: PAYMENT QR, ORDER QUEUE & PUBLISH UPGRADE
+   ========================================================= */
+.qr-preview-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: var(--space-sm);
+  margin: var(--space-sm) 0 var(--space-md);
+}
+.qr-mini-card {
+  padding: var(--space-sm);
+  border-radius: var(--radius-card);
+  background: var(--subtle);
+  border: 1px solid var(--line);
+  display: grid;
+  justify-items: center;
+  gap: var(--space-xs);
+  text-align: center;
+}
+.qr-upload-img {
+  width: 6.5rem;
+  height: 6.5rem;
+  object-fit: cover;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--line);
+}
+.order-ops-row {
+  align-items: center;
+  gap: var(--space-sm);
+}
+.order-status-pill {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  padding: var(--space-3xs) var(--space-xs);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+}
+.order-status-pill.is-confirmed {
+  background: var(--emerald-tint);
+  color: var(--emerald-ink);
+  border-color: var(--emerald-line);
+}
+.order-status-pill.is-pending {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+.order-status-pill.is-disputed {
+  background: var(--subtle);
+  color: var(--danger);
+  border-color: var(--danger);
+}

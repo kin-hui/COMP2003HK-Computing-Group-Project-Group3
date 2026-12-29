@@ -414,6 +414,8 @@ const state = {
   productSearch: "",
   confirmDeleteSku: "",
   pendingProductPhoto: "",
+  orderFilter: "all",
+  copiedUrl: false,
   brief: "",
   suggestionKey: "",
   aiOpen: false,
@@ -493,10 +495,23 @@ function shopSeedFromNiche(id, nicheKey, theme, variant, status = "draft") {
       deliveryNote: seed.deliveryNote,
       paymentMethods: ["PayMe", "FPS", "AlipayHK"],
       payCodeNote: "Add order ref NGO-1048 in your PayMe or FPS note, then upload your screenshot.",
+      qrPhotoUrl: "",
     },
     products: seed.products.map((p) => ({ ...p })),
     customers: [{ id: `cust-${id}`, name: "Sample Customer", email: "customer@2003.example" }],
-    sales: [{ product: seed.products[0].name, qty: 2, cents: seed.products[0].cents }],
+    sales: [{ ref: "NGO-1048", product: seed.products[0].name, qty: 2, cents: seed.products[0].cents, method: "PayMe", status: "seller_confirmed" }],
+    pendingOrders: [
+      {
+        id: `ord-${id}-1`,
+        ref: "NGO-1052",
+        product: (seed.products[1] || seed.products[0]).name,
+        qty: 1,
+        cents: (seed.products[1] || seed.products[0]).cents,
+        method: "FPS",
+        fulfilment: "Free Neighbourhood Pickup",
+        status: "receipt_uploaded",
+      },
+    ],
     published: null,
   };
   if (status === "published") shop.published = snapshotPublished(shop);
@@ -1975,19 +1990,64 @@ function productsView() {
 
 function setupView() {
   const shop = current();
-  const total = sumCents(shop.sales);
+  const confirmedTotal = sumCents(shop.sales || []);
+  const confirmedUnits = (shop.sales || []).reduce((sum, row) => sum + (row.qty || 0), 0);
+  const pendingList = (shop.pendingOrders || []).filter((o) => o.status === "receipt_uploaded");
+  const disputedList = (shop.pendingOrders || []).filter((o) => o.status === "disputed");
   const allMethods = ["PayMe", "FPS", "AlipayHK"];
+
+  const combinedOrders = [
+    ...pendingList.map((o) => ({ ...o, kind: "pending" })),
+    ...disputedList.map((o) => ({ ...o, kind: "disputed" })),
+    ...(shop.sales || []).map((s, idx) => ({
+      id: `conf-${idx}`,
+      ref: s.ref || `NGO-${1040 + idx}`,
+      product: s.product,
+      qty: s.qty,
+      cents: s.cents,
+      method: s.method || "PayMe",
+      status: "seller_confirmed",
+      kind: "confirmed",
+    })),
+  ].filter((o) => {
+    if (state.orderFilter === "pending") return o.kind === "pending";
+    if (state.orderFilter === "confirmed") return o.kind === "confirmed";
+    return true;
+  });
 
   return h("div", { class: "ops-page" }, [
     h("div", { class: "workbench-head" }, [
       h("div", {}, [
-        h("span", { class: "frame-badge" }, ["Step 4 Frame · Payment QR & Sub-page Publish"]),
+        h("span", { class: "frame-badge" }, ["Step 4 · Payment QR, Order Queue & Publish"]),
         h("h1", { tabindex: "-1" }, [`Payment & publish · ${shop.name}`]),
-        h("p", { class: "note" }, ["Configure your direct QR methods, save your draft, or publish to mainsite.com/<shopslug>."]),
+        h("p", { class: "note" }, ["Configure direct zero-fee QR settlement, verify buyer receipt screenshots, and publish to mainsite.com/<shopslug>."]),
       ]),
       h("div", { class: "actions" }, [
         h("button", { "data-action": "save-draft" }, ["Save draft"]),
         h("button", { class: "primary", "data-action": "publish-shop" }, [`Publish mainsite.com/${shop.slug} ↗`]),
+      ]),
+    ]),
+
+    h("div", { class: "ops-kpis" }, [
+      h("div", { class: "metric-card" }, [
+        h("span", { class: "tpl-kicker" }, ["Confirmed Orders"]),
+        h("strong", { class: "metric-val num" }, [String((shop.sales || []).length)]),
+        h("span", { class: "slot-meta" }, [`${confirmedUnits} unit${confirmedUnits === 1 ? "" : "s"} confirmed`]),
+      ]),
+      h("div", { class: "metric-card" }, [
+        h("span", { class: "tpl-kicker" }, ["Confirmed QR Sales"]),
+        h("strong", { class: "metric-val num" }, [formatHkd(confirmedTotal)]),
+        h("span", { class: "slot-meta" }, ["Direct to seller · HK$0 NGO fee"]),
+      ]),
+      h("div", { class: `metric-card ${pendingList.length > 0 ? "is-warn-card" : ""}` }, [
+        h("span", { class: "tpl-kicker" }, ["Pending Receipts"]),
+        h("strong", { class: "metric-val num" }, [String(pendingList.length)]),
+        h("span", { class: "slot-meta" }, ["Claims only until you confirm"]),
+      ]),
+      h("div", { class: "metric-card" }, [
+        h("span", { class: "tpl-kicker" }, ["Shop Status"]),
+        h("strong", { class: "metric-val" }, [shop.status === "published" ? "Live" : "Draft"]),
+        h("span", { class: "slot-meta" }, [`/${shop.slug}`]),
       ]),
     ]),
 
@@ -2002,7 +2062,10 @@ function setupView() {
           ]),
         ]),
       ]),
-      h("button", { "data-go": "live-shop" }, ["Open shopper sub-page ↗"]),
+      h("div", { class: "actions" }, [
+        h("button", { class: "chip", "data-action": "copy-shop-url" }, [state.copiedUrl ? "Copied ✓" : "Copy link"]),
+        h("button", { "data-go": "live-shop" }, ["Open shopper sub-page ↗"]),
+      ]),
     ]),
 
     h("div", { class: "ops-grid" }, [
@@ -2022,6 +2085,22 @@ function setupView() {
           ]))),
         ]),
         h("div", { class: "field" }, [
+          h("label", { for: "qr-photo" }, ["Upload your own QR image (optional, max 2 MB)"]),
+          h("input", { id: "qr-photo", name: "qr-photo", type: "file", accept: "image/*" }),
+          h("p", { id: "qr-photo-error", class: "error" }),
+        ]),
+        h("div", { class: "qr-preview-strip" }, [
+          ...(shop.design.qrPhotoUrl
+            ? [h("div", { class: "qr-mini-card" }, [
+                h("img", { class: "qr-upload-img", src: shop.design.qrPhotoUrl, alt: `${shop.name} custom payment QR` }),
+                h("span", { class: "slot-meta" }, ["Custom Seller QR"]),
+              ])]
+            : shop.design.paymentMethods.map((method) => h("div", { class: "qr-mini-card" }, [
+                qrGraphic(`${shop.design.title || shop.name} · ${method}`),
+                h("span", { class: "slot-meta" }, [`${method} · 0% Fee`]),
+              ]))),
+        ]),
+        h("div", { class: "field" }, [
           h("label", { for: "pay-note" }, ["Buyer payment reference instruction"]),
           h("textarea", { id: "pay-note", rows: "2", maxlength: "180", value: shop.design.payCodeNote }),
         ]),
@@ -2032,20 +2111,65 @@ function setupView() {
       ]),
 
       h("div", { class: "ops-card" }, [
-        h("h2", {}, ["2. Order Receipt Queue (Prototype Frame)"]),
-        h("p", { class: "total-banner" }, [
-          h("span", {}, ["Confirmed seller QR total"]),
-          h("strong", { class: "price num" }, [formatHkd(total)]),
+        h("div", { class: "ops-card-head" }, [
+          h("h2", {}, ["2. Order & Receipt Verification Queue"]),
+          h("span", { class: "slot-meta" }, ["Private to this shop only"]),
         ]),
-        h("table", {}, [
-          h("caption", {}, [`Private orders for ${shop.name}`]),
-          h("thead", {}, [h("tr", {}, ["Product", "Qty", "Amount"].map((label) => h("th", { scope: "col" }, [label])))]),
-          h("tbody", {}, shop.sales.length ? shop.sales.map((row) => h("tr", {}, [
-            h("td", {}, [row.product]),
-            h("td", { class: "num" }, [String(row.qty)]),
-            h("td", { class: "num" }, [formatHkd(row.qty * row.cents)]),
-          ])) : [h("tr", {}, [h("td", { colspan: "3" }, ["No orders confirmed yet."])])]),
+        h("div", { class: "dock-chips ops-filter-bar", role: "group", "aria-label": "Filter orders" }, [
+          h("button", {
+            class: `chip ${state.orderFilter === "all" ? "is-on" : ""}`,
+            "aria-pressed": String(state.orderFilter === "all"),
+            "data-action": "filter-orders",
+            "data-id": "all",
+          }, [`All (${(shop.sales || []).length + (shop.pendingOrders || []).length})`]),
+          h("button", {
+            class: `chip ${state.orderFilter === "pending" ? "is-on" : ""}`,
+            "aria-pressed": String(state.orderFilter === "pending"),
+            "data-action": "filter-orders",
+            "data-id": "pending",
+          }, [`Pending receipt (${pendingList.length})`]),
+          h("button", {
+            class: `chip ${state.orderFilter === "confirmed" ? "is-on" : ""}`,
+            "aria-pressed": String(state.orderFilter === "confirmed"),
+            "data-action": "filter-orders",
+            "data-id": "confirmed",
+          }, [`Confirmed (${(shop.sales || []).length})`]),
         ]),
+        combinedOrders.length
+          ? h("ul", { class: "rows" }, combinedOrders.map((ord) => h("li", { class: "order-ops-row" }, [
+              h("div", { class: "row-main" }, [
+                h("div", { class: "row-title-line" }, [
+                  h("strong", { class: "num" }, [ord.ref]),
+                  h("span", {
+                    class: `order-status-pill ${ord.kind === "confirmed" ? "is-confirmed" : ord.kind === "disputed" ? "is-disputed" : "is-pending"}`,
+                  }, [
+                    ord.kind === "confirmed" ? "Seller Confirmed" : ord.kind === "disputed" ? "Disputed" : "Receipt Uploaded (Claim)",
+                  ]),
+                ]),
+                h("p", { class: "tpl-product" }, [`${ord.qty} × ${ord.product}`]),
+                h("span", { class: "slot-meta num" }, [
+                  `${formatHkd(ord.qty * ord.cents)} · ${ord.method}`,
+                  ord.fulfilment ? ` · ${ord.fulfilment}` : "",
+                ]),
+              ]),
+              ord.kind === "pending"
+                ? h("div", { class: "actions" }, [
+                    h("button", {
+                      class: "primary",
+                      "data-action": "confirm-order",
+                      "data-id": ord.id,
+                    }, ["Confirm payment"]),
+                    h("button", {
+                      class: "chip",
+                      "data-action": "dispute-order",
+                      "data-id": ord.id,
+                    }, ["Flag issue"]),
+                  ])
+                : h("strong", { class: "price num" }, [formatHkd(ord.qty * ord.cents)]),
+            ])))
+          : h("div", { class: "empty-ops-box" }, [
+              h("p", {}, ["No orders in this filter."]),
+            ]),
       ]),
     ]),
   ]);
@@ -2487,6 +2611,26 @@ function onChange(event) {
   const shop = current();
   if (input.id === "photo") takePhoto(input, shop);
   if (input.id === "product-photo") takeProductPhoto(input);
+  if (input.id === "qr-photo") takeQrPhoto(input, shop);
+}
+
+function takeQrPhoto(input, shop) {
+  const file = input.files && input.files[0];
+  const error = document.querySelector("#qr-photo-error");
+  if (!file || !file.type.startsWith("image/")) {
+    if (error) error.textContent = "Choose an image file.";
+    return;
+  }
+  if (file.size > 2000000) {
+    if (error) error.textContent = "Choose an image under 2 MB.";
+    return;
+  }
+  if ((shop.design.qrPhotoUrl || "").startsWith("blob:")) URL.revokeObjectURL(shop.design.qrPhotoUrl);
+  shop.design.qrPhotoUrl = URL.createObjectURL(file);
+  shop.hasCustomContent = true;
+  shop.lastSaved = "QR image updated";
+  say("Custom seller QR uploaded.");
+  render();
 }
 
 function takeProductPhoto(input) {
@@ -2617,6 +2761,60 @@ function onAction(event) {
       say(`Previewing ${patch.skinLabel} + ${patch.frameLabel} in Draft. Live shop unchanged until Publish.`);
       render();
     }
+    return;
+  }
+
+  if (action === "filter-orders") {
+    state.orderFilter = id || "all";
+    render();
+    return;
+  }
+
+  if (action === "confirm-order") {
+    const shop = current();
+    const list = shop.pendingOrders || [];
+    const idx = list.findIndex((o) => o.id === id && o.status === "receipt_uploaded");
+    if (idx !== -1) {
+      const [ord] = list.splice(idx, 1);
+      shop.sales.unshift({
+        ref: ord.ref,
+        product: ord.product,
+        qty: ord.qty,
+        cents: ord.cents,
+        method: ord.method,
+        status: "seller_confirmed",
+      });
+      shop.lastSaved = `Confirmed ${ord.ref}`;
+      say(`Confirmed payment for ${ord.ref} (${formatHkd(ord.qty * ord.cents)}). Added to confirmed sales.`);
+      render();
+    }
+    return;
+  }
+
+  if (action === "dispute-order") {
+    const shop = current();
+    const ord = (shop.pendingOrders || []).find((o) => o.id === id);
+    if (ord && ord.status === "receipt_uploaded") {
+      ord.status = "disputed";
+      say(`Flagged ${ord.ref} as disputed. Excluded from confirmed sales.`);
+      render();
+    }
+    return;
+  }
+
+  if (action === "copy-shop-url") {
+    const shop = current();
+    const url = `${window.location.origin}${window.location.pathname}#/shop/${shop.slug}`;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).catch(() => {});
+    }
+    state.copiedUrl = true;
+    say(`Copied link for /${shop.slug}.`);
+    render();
+    setTimeout(() => {
+      state.copiedUrl = false;
+      render();
+    }, 1800);
     return;
   }
 
