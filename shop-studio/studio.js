@@ -11,6 +11,13 @@ import {
 import { ROLES } from "../contracts/types-and-events.js";
 import { createAiToolRunner } from "../contracts/ai-capabilities.js";
 import { runHybridAssistant } from "./modules/ai-assistant.js";
+import {
+  DEMO_ACCOUNTS,
+  findDemoAccount,
+  savePersistedStudio,
+  loadPersistedStudio,
+  clearPersistedStudio,
+} from "./modules/auth.js";
 
 export const THEMES = new Set(["field", "bloom"]);
 export const BUILTIN_PAGES = ["storefront", "stock", "checkout", "payment"];
@@ -398,9 +405,26 @@ const THEME_LIST = [
   { id: "bloom", name: "Gallery Bento Grid (Product-Facing)" },
 ];
 
+function createDefaultShops() {
+  const s1 = shopSeedFromNiche("seller1", "clothing", "field", "rail-shelf", "published");
+  s1.onboarded = true;
+  s1.ownerEmail = "owner1@clothyoak.hk";
+
+  const s2 = shopSeedFromNiche("seller2", "water", "bloom", "split-left", "draft");
+  s2.onboarded = false;
+  s2.ownerEmail = "owner2@newmaker.hk";
+  s2.name = "My Neighbourhood Shop";
+  s2.slug = "myshop2";
+  s2.design.title = "";
+  s2.design.story = "";
+
+  return { seller1: s1, seller2: s2 };
+}
+
 const state = {
-  role: "owner",
-  view: "home",
+  session: null,
+  role: "guest",
+  view: "login",
   directionAxis: "all",
   showcaseNiche: "clothing",
   tplTab: "storefront",
@@ -416,6 +440,8 @@ const state = {
   pendingProductPhoto: "",
   orderFilter: "all",
   copiedUrl: false,
+  onboardDraftName: "",
+  loginError: "",
   brief: "",
   suggestionKey: "",
   aiOpen: false,
@@ -432,13 +458,63 @@ const state = {
       source: "local",
     },
   ],
-  shops: {
-    seller1: shopSeedFromNiche("seller1", "clothing", "field", "rail-shelf", "published"),
-    seller2: shopSeedFromNiche("seller2", "fruits", "bloom", "split-left", "published"),
-    seller3: shopSeedFromNiche("seller3", "mugs", "bloom", "catalog-first", "draft"),
-    seller4: shopSeedFromNiche("seller4", "mono", "field", "editorial-banner", "published"),
-  },
+  shops: createDefaultShops(),
 };
+
+function persistState() {
+  if (typeof window === "undefined") return;
+  savePersistedStudio({
+    session: state.session,
+    shops: state.shops,
+  });
+}
+
+function hydrateState() {
+  const saved = loadPersistedStudio();
+  if (!saved) return;
+  if (saved.shops && typeof saved.shops === "object" && Object.keys(saved.shops).length) {
+    state.shops = saved.shops;
+  }
+  if (saved.session && saved.session.id) {
+    const acc = findDemoAccount(saved.session.id);
+    if (acc) {
+      applyAccountSession(acc, { keepView: false });
+    }
+  }
+}
+
+function applyAccountSession(account, { keepView = false } = {}) {
+  state.session = {
+    id: account.id,
+    email: account.email,
+    role: account.role,
+    shopId: account.shopId,
+    displayName: account.displayName,
+    badge: account.badge,
+  };
+  state.role = account.role;
+  state.loginError = "";
+  if (account.role === "owner" && account.shopId && state.shops[account.shopId]) {
+    state.active = account.shopId;
+    const shop = state.shops[account.shopId];
+    if (!keepView) state.view = shop.onboarded ? "home" : "onboarding";
+  } else if (account.role === "ngo") {
+    if (!keepView) state.view = "shops";
+  }
+}
+
+function signOutSession() {
+  state.session = null;
+  state.role = "guest";
+  state.view = "login";
+  state.previewShop = null;
+  state.confirmRemove = "";
+  closeInspect();
+  syncHash();
+  persistState();
+  say("Signed out.");
+  render();
+}
 
 function snapshotPublished(shop) {
   return {
@@ -1398,14 +1474,14 @@ function go(view) {
 let focusKey = "";
 
 function render() {
-  document.querySelector("#role-owner").setAttribute("aria-pressed", String(state.role === "owner"));
-  document.querySelector("#role-ngo").setAttribute("aria-pressed", String(state.role === "ngo"));
+  paintSessionBar();
   paintNav();
   const main = document.querySelector("#main");
   main.replaceChildren(viewNode());
   syncDialog();
   renderAiDrawer();
   wireRails(document);
+  persistState();
   const key = `${state.role}|${state.view}|${state.active}|${state.liveSlug}`;
   if (focusKey && focusKey !== key) {
     const heading = main.querySelector("h1");
@@ -1414,19 +1490,48 @@ function render() {
   focusKey = key;
 }
 
+function paintSessionBar() {
+  const bar = document.querySelector("#session-bar");
+  if (!bar) return;
+  if (!state.session) {
+    bar.replaceChildren(
+      state.view === "live-shop"
+        ? h("button", { class: "chip", "data-action": "go-login" }, ["Sign in"])
+        : h("span", { class: "session-pill" }, ["Not signed in"]),
+    );
+    return;
+  }
+  bar.replaceChildren(
+    h("span", { class: "session-pill" }, [state.session.displayName]),
+    h("button", { class: "chip", "data-action": "sign-out" }, ["Sign out"]),
+  );
+}
+
 function paintNav() {
   const nav = document.querySelector("#nav");
+  if (!state.session) {
+    nav.replaceChildren();
+    return;
+  }
   const shop = current();
+  if (state.role === "owner" && shop && !shop.onboarded) {
+    nav.replaceChildren(
+      h("span", { class: "slot-meta" }, ["First-time shop setup"]),
+    );
+    return;
+  }
+  const pendingCount = state.role === "owner" && shop
+    ? (shop.pendingOrders || []).filter((o) => o.status === "receipt_uploaded").length
+    : 0;
   const items = state.role === "ngo"
     ? [
-        ["shops", "Partner Accounts"],
-        ["live-shop", `Live /${shop.slug}`],
+        ["shops", "Partner Shop Directory"],
       ]
     : [
         ["home", "Themes"],
         ["design", "Customize"],
         ["products", "Products"],
-        ["setup", "Payment & Publish"],
+        ["setup", pendingCount ? `Payment & Publish (${pendingCount})` : "Payment & Publish"],
       ];
   nav.replaceChildren(
     ...items.map(([id, label]) => h("button", {
@@ -1434,16 +1539,91 @@ function paintNav() {
       "data-go": id,
       "aria-current": state.view === id ? "page" : false,
     }, [label])),
-    h("button", {
-      class: `live-shop-pill ${state.view === "live-shop" ? "is-current" : ""}`,
-      "data-go": "live-shop",
-    }, [`/${shop.slug} ↗`]),
+    ...(state.role === "owner" && shop
+      ? [h("button", {
+          class: `live-shop-pill ${state.view === "live-shop" ? "is-current" : ""}`,
+          "data-go": "live-shop",
+        }, [`/${shop.slug} ↗`])]
+      : []),
   );
+}
+
+function loginView() {
+  const publishedShops = Object.values(state.shops).filter((s) => s.published).map((s) => s.published);
+  return h("div", { class: "auth-page" }, [
+    h("div", { class: "auth-hero" }, [
+      h("span", { class: "frame-badge" }, ["2003 NGO · Phase-1 Account Portal"]),
+      h("h1", { tabindex: "-1" }, ["Sign in to Neighbour Studio"]),
+      h("p", { class: "note" }, ["Separate workspaces for 2003 NGO Site Admin and individual Shop Owners. Every shop's edits stay saved under its own account."]),
+    ]),
+    h("div", { class: "demo-account-grid" }, DEMO_ACCOUNTS.map((acc) => h("article", { class: "demo-account-card" }, [
+      h("div", {}, [
+        h("span", { class: "tpl-kicker" }, [acc.badge]),
+        h("h2", {}, [acc.displayName]),
+        h("p", { class: "slot-meta" }, [acc.email]),
+        h("p", { class: "note" }, [acc.summary]),
+      ]),
+      h("button", {
+        class: "primary full-btn",
+        "data-action": "quick-login",
+        "data-id": acc.id,
+      }, [`Sign in as ${acc.role === "ngo" ? "Site Admin" : acc.displayName.split(" ")[0]} →`]),
+    ]))),
+    h("form", { id: "login-form", class: "auth-form-card" }, [
+      h("h2", {}, ["Or sign in with account email"]),
+      field("Account email", "login-email", "email", "", "email"),
+      state.loginError ? h("p", { class: "error", role: "alert" }, [state.loginError]) : null,
+      h("button", { type: "submit", class: "primary full-btn" }, ["Continue →"]),
+      h("p", { class: "slot-meta" }, ["Phase-1 prototype accounts: admin@2003ngo.hk, owner1@clothyoak.hk, owner2@newmaker.hk."]),
+    ]),
+    publishedShops.length
+      ? h("div", { class: "public-browse-bar" }, [
+          h("span", { class: "slot-meta" }, ["Shopping as a customer? Browse live public shops without signing in:"]),
+          h("div", { class: "actions" }, publishedShops.map((s) => h("button", {
+            class: "chip",
+            "data-action": "switch-live",
+            "data-slug": s.slug,
+          }, [`/${s.slug} ↗`]))),
+        ])
+      : null,
+  ]);
+}
+
+function onboardingView() {
+  const shop = current();
+  const previewSlug = uniqueSlug(state.onboardDraftName || "myshop", shop.id);
+  return h("div", { class: "auth-page" }, [
+    h("div", { class: "auth-hero" }, [
+      h("span", { class: "frame-badge" }, ["Welcome · First-Time Shop Setup"]),
+      h("h1", { tabindex: "-1" }, [`Welcome, ${state.session?.displayName || "Shop Owner"}`]),
+      h("p", { class: "note" }, ["Give your shop a name to generate your own web address. You can rename it anytime later and your URL will update with it."]),
+    ]),
+    h("form", { id: "onboarding-form", class: "onboarding-card" }, [
+      field("Your shop name", "onboard-name", "text", state.onboardDraftName, "organization"),
+      h("div", { class: "live-url-preview" }, [
+        h("span", { class: "slot-meta" }, ["Your shop address will be:"]),
+        h("strong", {}, [`mainsite.com/${previewSlug}`]),
+      ]),
+      h("div", { class: "field" }, [
+        h("label", { for: "onboard-story" }, ["Short shop intro (optional)"]),
+        h("textarea", {
+          id: "onboard-story",
+          rows: "3",
+          maxlength: "280",
+          placeholder: "e.g. Fresh coastal gear & chilled catch from Sai Kung Pier, or handmade pottery from Sham Shui Po.",
+        }),
+      ]),
+      h("button", { type: "submit", class: "primary full-btn" }, ["Create my shop & open Studio →"]),
+    ]),
+  ]);
 }
 
 function viewNode() {
   if (state.view === "live-shop") return liveShopView();
+  if (!state.session) return loginView();
   if (state.role === "ngo") return ngoView();
+  const shop = current();
+  if (shop && !shop.onboarded) return onboardingView();
   if (state.view === "design") return designView();
   if (state.view === "products") return productsView();
   if (state.view === "setup") return setupView();
@@ -2258,8 +2438,9 @@ function ngoView() {
             ]),
           ]),
           h("div", { class: "actions" }, [
-            h("button", { "data-action": "switch-live", "data-slug": shop.slug }, [`View /${shop.slug}`]),
-            h("button", { class: "primary", "data-action": "open-shop", "data-id": shop.id }, ["Open Studio"]),
+            shop.published
+              ? h("button", { "data-action": "switch-live", "data-slug": shop.slug }, [`View /${shop.slug} ↗`])
+              : h("span", { class: "slot-meta" }, ["Draft (not public yet)"]),
             state.confirmRemove === shop.id
               ? h("span", { class: "actions" }, [
                   h("button", { "data-action": "drop-shop", "data-id": shop.id }, ["Confirm"]),
@@ -2323,8 +2504,19 @@ function wireRails(root) {
 }
 
 function bind() {
-  document.querySelector("#role-owner").addEventListener("click", () => setRole("owner"));
-  document.querySelector("#role-ngo").addEventListener("click", () => setRole("ngo"));
+  const resetBtn = document.querySelector("#reset-demo");
+  if (resetBtn) {
+    resetBtn.addEventListener("click", () => {
+      clearPersistedStudio();
+      state.shops = createDefaultShops();
+      state.session = null;
+      state.role = "guest";
+      state.view = "login";
+      state.onboardDraftName = "";
+      say("Demo data reset.");
+      render();
+    });
+  }
   const aiBtn = document.querySelector("#ai-open");
   if (aiBtn) {
     aiBtn.addEventListener("click", () => {
@@ -2390,6 +2582,13 @@ function bind() {
       if (box) {
         box.focus();
         box.setSelectionRange(box.value.length, box.value.length);
+      }
+    }
+    if (event.target && event.target.id === "onboard-name") {
+      state.onboardDraftName = event.target.value;
+      const preview = document.querySelector(".live-url-preview strong");
+      if (preview) {
+        preview.textContent = `mainsite.com/${uniqueSlug(state.onboardDraftName || "myshop", current().id)}`;
       }
     }
   });
@@ -2595,8 +2794,12 @@ function syncDetailsFormToDraft(shop) {
   const pickupEl = form.querySelector("#shop-pickup");
   const feeEl = form.querySelector("#shop-fee");
   if (titleEl && titleEl.value.trim()) {
-    shop.design.title = titleEl.value.trim();
-    shop.name = shop.design.title;
+    const nextTitle = titleEl.value.trim();
+    if (nextTitle !== shop.design.title) {
+      shop.design.title = nextTitle;
+      shop.name = nextTitle;
+      shop.slug = uniqueSlug(nextTitle, shop.id);
+    }
   }
   if (storyEl) shop.design.story = storyEl.value.trim();
   if (pickupEl && pickupEl.value.trim()) shop.design.pickup = pickupEl.value.trim();
@@ -2726,6 +2929,30 @@ function onAction(event) {
   const action = button.dataset.action;
   const id = button.dataset.id || "";
   const key = button.dataset.key || "";
+
+  if (action === "quick-login") {
+    const acc = findDemoAccount(id);
+    if (acc) {
+      applyAccountSession(acc);
+      syncHash();
+      say(`Signed in as ${acc.displayName}.`);
+      render();
+    }
+    return;
+  }
+
+  if (action === "sign-out") {
+    signOutSession();
+    return;
+  }
+
+  if (action === "go-login") {
+    state.view = "login";
+    state.previewShop = null;
+    syncHash();
+    render();
+    return;
+  }
 
   if (action === "ai-close") {
     state.aiOpen = false;
@@ -3190,6 +3417,44 @@ function onSubmit(event) {
   const form = event.target;
   if (!(form instanceof HTMLFormElement)) return;
 
+  if (form.id === "login-form") {
+    event.preventDefault();
+    const email = (form.querySelector("#login-email")?.value || "").trim();
+    const acc = findDemoAccount(email);
+    if (!acc) {
+      state.loginError = "Account not found. Try admin@2003ngo.hk, owner1@clothyoak.hk, or owner2@newmaker.hk.";
+      render();
+      return;
+    }
+    applyAccountSession(acc);
+    syncHash();
+    say(`Signed in as ${acc.displayName}.`);
+    render();
+    return;
+  }
+  if (form.id === "onboarding-form") {
+    event.preventDefault();
+    const shop = current();
+    const name = (form.querySelector("#onboard-name")?.value || "").trim();
+    const story = (form.querySelector("#onboard-story")?.value || "").trim();
+    mark("onboard-name", name ? "" : "Please enter your shop name.");
+    if (!name) {
+      form.querySelector("#onboard-name")?.focus();
+      return;
+    }
+    shop.name = name;
+    shop.design.title = name;
+    shop.slug = uniqueSlug(name, shop.id);
+    if (story) shop.design.story = story;
+    shop.onboarded = true;
+    shop.hasCustomContent = true;
+    shop.lastSaved = "Shop created";
+    state.onboardDraftName = "";
+    state.view = "home";
+    say(`Created ${name} at mainsite.com/${shop.slug}.`);
+    render();
+    return;
+  }
   if (form.id === "ai-form") {
     event.preventDefault();
     const input = form.querySelector("#ai-input");
@@ -3379,6 +3644,7 @@ function setFont(size) {
 
 if (typeof document !== "undefined") {
   document.documentElement.classList.add("js");
+  hydrateState();
   if (window.location.hash.startsWith("#/shop/")) {
     state.previewShop = null;
     state.liveSlug = decodeURIComponent(window.location.hash.slice("#/shop/".length)).trim();

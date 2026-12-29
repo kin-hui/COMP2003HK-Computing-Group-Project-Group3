@@ -13,6 +13,7 @@ import {
 import { ROLES, ORDER_STATUSES, createContractStore } from "../contracts/types-and-events.js";
 import { AI_CAPABILITIES, CAPABILITY_EFFECTS, createAiToolRunner } from "../contracts/ai-capabilities.js";
 import { parseCustomerIntent, parseSellerIntent, runHybridAssistant } from "./modules/ai-assistant.js";
+import { DEMO_ACCOUNTS, findDemoAccount } from "./modules/auth.js";
 
 /* 1. Core studio helpers */
 assert.deepEqual([...THEMES], ["field", "bloom"]);
@@ -264,4 +265,11 @@ const aiNgoBlocked = await runHybridAssistant({
 assert.equal(aiNgoBlocked.blocked, true);
 assert.equal(aiNgoBlocked.report, null);
 
-console.log("shop-studio checks passed (helpers + 17 themes + 16 frames + 2-shop contract + AI capabilities + free AI assistant)");
+/* 6. Phase-1 Multi-Account Auth (1 NGO Admin + 2 Isolated Shop Owners) */
+assert.equal(DEMO_ACCOUNTS.length, 3);
+assert.equal(findDemoAccount("admin@2003ngo.hk")?.role, "ngo");
+assert.equal(findDemoAccount("owner1@clothyoak.hk")?.shopId, "seller1");
+assert.equal(findDemoAccount("owner2@newmaker.hk")?.shopId, "seller2");
+assert.equal(findDemoAccount("unknown@example.com"), null);
+
+console.log("shop-studio checks passed (helpers + 17 themes + 16 frames + 2-shop contract + AI capabilities + free AI assistant + phase-1 auth)");

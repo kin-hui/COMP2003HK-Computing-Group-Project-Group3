@@ -2975,3 +2975,94 @@ html.contrast dialog.inspect-dialog {
   color: var(--danger);
   border-color: var(--danger);
 }
+
+/* =========================================================
+   AUTH LOGIN, SESSION BAR & FIRST-TIME SHOP ONBOARDING
+   ========================================================= */
+.session-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+.session-pill {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  padding: var(--space-2xs) var(--space-sm);
+  border-radius: var(--radius-pill);
+  background: var(--subtle);
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+.auth-page {
+  max-width: 56rem;
+  margin: var(--space-xl) auto;
+  display: grid;
+  gap: var(--space-lg);
+}
+.auth-hero {
+  text-align: center;
+  display: grid;
+  gap: var(--space-xs);
+  justify-items: center;
+}
+.auth-hero h1 {
+  margin: 0;
+}
+.demo-account-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-md);
+}
+.demo-account-card {
+  padding: var(--space-lg);
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  display: grid;
+  align-content: space-between;
+  gap: var(--space-sm);
+}
+.demo-account-card h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+.auth-form-card,
+.onboarding-card {
+  max-width: 36rem;
+  width: 100%;
+  margin: 0 auto;
+  padding: var(--space-lg);
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  display: grid;
+  gap: var(--space-md);
+}
+.live-url-preview {
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-card);
+  background: var(--subtle);
+  border: 1px solid var(--line);
+  font-size: var(--text-sm);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+}
+.public-browse-bar {
+  padding: var(--space-md);
+  border-radius: var(--radius);
+  background: var(--subtle);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+@media (max-width: 820px) {
+  .demo-account-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
