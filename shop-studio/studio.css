@@ -2807,3 +2807,119 @@ html.contrast dialog.inspect-dialog {
   flex: 1;
   min-width: 0;
 }
+
+/* =========================================================
+   MODULE 1: PRODUCTS & STOCK WORKSPACE UPGRADE
+   ========================================================= */
+.ops-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-sm);
+  margin-bottom: var(--space-md);
+}
+.metric-card.is-warn-card {
+  background: var(--warn-bg);
+  border-color: var(--line);
+}
+.metric-card.is-warn-card .metric-val {
+  color: var(--warn-ink);
+}
+.ops-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-sm);
+}
+.ops-card-head h2 {
+  margin: 0;
+}
+.ops-search-input {
+  max-width: 17rem;
+  min-height: 2.5rem;
+}
+.ops-filter-bar {
+  margin-bottom: var(--space-md);
+}
+.product-ops-row {
+  align-items: center;
+  gap: var(--space-sm);
+}
+.row-title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+.row-tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+  margin-top: var(--space-2xs);
+}
+.row-tag-pill {
+  font-size: var(--text-xs);
+  padding: var(--space-3xs) var(--space-xs);
+  border-radius: var(--radius-pill);
+  background: var(--subtle);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.row-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+.stock-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+}
+.stock-stepper input {
+  width: 3.5rem;
+  text-align: center;
+  min-height: 2.5rem;
+  padding: var(--space-2xs);
+}
+.step-btn {
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0;
+  font-weight: 700;
+  font-size: var(--text-md);
+}
+.danger-chip {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+.field-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-sm);
+}
+.upload-preview-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-xs);
+}
+.empty-ops-box {
+  padding: var(--space-lg);
+  text-align: center;
+  border-radius: var(--radius-card);
+  background: var(--subtle);
+  border: 1px dashed var(--line);
+  display: grid;
+  justify-items: center;
+  gap: var(--space-sm);
+}
+@media (max-width: 820px) {
+  .ops-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .field-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

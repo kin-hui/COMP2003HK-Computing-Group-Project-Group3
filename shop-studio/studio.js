@@ -410,6 +410,10 @@ const state = {
   liveSlug: "",
   previewShop: null,
   confirmRemove: "",
+  productFilter: "all",
+  productSearch: "",
+  confirmDeleteSku: "",
+  pendingProductPhoto: "",
   brief: "",
   suggestionKey: "",
   aiOpen: false,
@@ -1774,45 +1778,182 @@ function field(label, id, type, value, auto) {
 
 function productsView() {
   const shop = current();
+  const products = shop.products || [];
+  const totalUnits = products.reduce((sum, p) => sum + (p.qty || 0), 0);
+  const lowCount = products.filter((p) => p.qty <= 2).length;
+  const datedCount = products.filter((p) => Boolean(p.sellBy)).length;
+  const cats = categoriesFor(shop);
+  const q = state.productSearch.trim().toLowerCase();
+
+  const filtered = products.filter((p) => {
+    if (state.productFilter === "low" && p.qty > 2) return false;
+    if (state.productFilter === "dated" && !p.sellBy) return false;
+    if (state.productFilter !== "all" && state.productFilter !== "low" && state.productFilter !== "dated") {
+      if ((p.category || "Featured") !== state.productFilter) return false;
+    }
+    if (q) {
+      const hay = [p.name, p.category, ...(p.tags || [])].join(" ").toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
   return h("div", { class: "ops-page" }, [
     h("div", { class: "workbench-head" }, [
       h("div", {}, [
-        h("span", { class: "frame-badge" }, ["Step 3 Frame · Product & Stock Listing"]),
+        h("span", { class: "frame-badge" }, ["Step 3 · Product & Stock Management"]),
         h("h1", { tabindex: "-1" }, [`Products & stock · ${shop.name}`]),
-        h("p", { class: "note" }, ["Manage product photos, categories, prices, stock counts, and harvest / sell-by dates."]),
+        h("p", { class: "note" }, ["Adjust stock with 1-tap steppers, filter low-stock or perishable items, upload product photos, and tag items for AI discovery."]),
       ]),
       h("div", { class: "actions" }, [
         h("button", { "data-action": "save-draft" }, ["Save draft"]),
         h("button", { class: "primary", "data-go": "setup" }, ["Next: Payment & Publish →"]),
       ]),
     ]),
+
+    h("div", { class: "ops-kpis" }, [
+      h("div", { class: "metric-card" }, [
+        h("span", { class: "tpl-kicker" }, ["Total Products"]),
+        h("strong", { class: "metric-val num" }, [String(products.length)]),
+        h("span", { class: "slot-meta" }, [`${cats.length} categor${cats.length === 1 ? "y" : "ies"}`]),
+      ]),
+      h("div", { class: "metric-card" }, [
+        h("span", { class: "tpl-kicker" }, ["Units Ready"]),
+        h("strong", { class: "metric-val num" }, [String(totalUnits)]),
+        h("span", { class: "slot-meta" }, ["Live inventory count"]),
+      ]),
+      h("div", { class: `metric-card ${lowCount > 0 ? "is-warn-card" : ""}` }, [
+        h("span", { class: "tpl-kicker" }, ["Low / Out of Stock"]),
+        h("strong", { class: "metric-val num" }, [String(lowCount)]),
+        h("span", { class: "slot-meta" }, ["Items with 2 or fewer left"]),
+      ]),
+      h("div", { class: "metric-card" }, [
+        h("span", { class: "tpl-kicker" }, ["Sell-By Dated"]),
+        h("strong", { class: "metric-val num" }, [String(datedCount)]),
+        h("span", { class: "slot-meta" }, ["Fresh / harvest items"]),
+      ]),
+    ]),
+
     h("div", { class: "ops-grid" }, [
       h("form", { id: "stock-form", class: "ops-card" }, [
-        h("h2", {}, [`Catalog (${shop.products.length})`]),
-        shop.products.length ? h("ul", { class: "rows" }, shop.products.map((product) => h("li", {}, [
-          h("div", { class: "row-with-thumb" }, [
-            h("img", { class: "row-thumb", src: product.photo || shop.preset, alt: "" }),
-            h("div", { class: "row-main" }, [
-              h("strong", {}, [product.name]),
-              h("span", { class: "slot-meta" }, [
-                `${product.category || "Featured"} · ${formatHkd(product.cents)}`,
-                product.sellBy ? ` · Best by ${product.sellBy}` : "",
+        h("div", { class: "ops-card-head" }, [
+          h("h2", {}, [`Catalog (${filtered.length} of ${products.length})`]),
+          h("input", {
+            id: "product-search",
+            type: "search",
+            class: "ops-search-input",
+            placeholder: "Search name, category, or tag...",
+            value: state.productSearch,
+            "aria-label": "Search catalog products",
+          }),
+        ]),
+        h("div", { class: "dock-chips ops-filter-bar", role: "group", "aria-label": "Filter products" }, [
+          h("button", {
+            class: `chip ${state.productFilter === "all" ? "is-on" : ""}`,
+            "aria-pressed": String(state.productFilter === "all"),
+            "data-action": "filter-products",
+            "data-id": "all",
+          }, [`All (${products.length})`]),
+          h("button", {
+            class: `chip ${state.productFilter === "low" ? "is-on" : ""}`,
+            "aria-pressed": String(state.productFilter === "low"),
+            "data-action": "filter-products",
+            "data-id": "low",
+          }, [`Low stock (${lowCount})`]),
+          h("button", {
+            class: `chip ${state.productFilter === "dated" ? "is-on" : ""}`,
+            "aria-pressed": String(state.productFilter === "dated"),
+            "data-action": "filter-products",
+            "data-id": "dated",
+          }, [`Sell-by dated (${datedCount})`]),
+          ...cats.map((cat) => h("button", {
+            class: `chip ${state.productFilter === cat ? "is-on" : ""}`,
+            "aria-pressed": String(state.productFilter === cat),
+            "data-action": "filter-products",
+            "data-id": cat,
+          }, [cat])),
+        ]),
+        filtered.length
+          ? h("ul", { class: "rows" }, filtered.map((product) => h("li", { class: "product-ops-row" }, [
+              h("div", { class: "row-with-thumb" }, [
+                h("img", { class: "row-thumb", src: product.photo || shop.preset, alt: product.name }),
+                h("div", { class: "row-main" }, [
+                  h("div", { class: "row-title-line" }, [
+                    h("strong", {}, [product.name]),
+                    h("span", { class: `stock-pill num ${product.qty <= 2 ? "low" : ""}` }, [
+                      product.qty === 0 ? "Out of stock" : product.qty <= 2 ? `${product.qty} left` : `${product.qty} ready`,
+                    ]),
+                  ]),
+                  h("span", { class: "slot-meta" }, [
+                    `${product.category || "Featured"} · ${formatHkd(product.cents)}`,
+                    product.sellBy ? ` · Best by ${product.sellBy}` : "",
+                  ]),
+                  product.tags && product.tags.length
+                    ? h("div", { class: "row-tag-list" }, product.tags.slice(0, 5).map((t) => h("span", { class: "row-tag-pill" }, [t])))
+                    : null,
+                ]),
               ]),
+              h("div", { class: "row-controls" }, [
+                h("div", { class: "stock-stepper" }, [
+                  h("button", {
+                    class: "step-btn",
+                    "data-action": "step-stock",
+                    "data-id": product.id,
+                    "data-key": "-1",
+                    "aria-label": `Decrease stock for ${product.name}`,
+                    disabled: product.qty <= 0,
+                  }, ["−"]),
+                  h("input", {
+                    id: `qty-${product.id}`,
+                    "data-sku": product.id,
+                    inputmode: "numeric",
+                    value: String(product.qty),
+                    maxlength: "4",
+                    "aria-label": `Stock count for ${product.name}`,
+                  }),
+                  h("button", {
+                    class: "step-btn",
+                    "data-action": "step-stock",
+                    "data-id": product.id,
+                    "data-key": "1",
+                    "aria-label": `Increase stock for ${product.name}`,
+                  }, ["+"]),
+                ]),
+                state.confirmDeleteSku === product.id
+                  ? h("div", { class: "actions" }, [
+                      h("button", { class: "chip danger-chip", "data-action": "confirm-delete-sku", "data-id": product.id }, ["Delete"]),
+                      h("button", { class: "chip", "data-action": "cancel-delete-sku" }, ["Keep"]),
+                    ])
+                  : h("button", { class: "chip", "data-action": "ask-delete-sku", "data-id": product.id }, ["Remove"]),
+              ]),
+            ])))
+          : h("div", { class: "empty-ops-box" }, [
+              h("p", {}, [products.length ? "No products match this filter." : "No products in your catalog yet."]),
+              products.length
+                ? h("button", { class: "chip", "data-action": "filter-products", "data-id": "all" }, ["Show all products"])
+                : null,
             ]),
-          ]),
-          h("div", { class: "row-stock" }, [
-            h("label", { for: `qty-${product.id}` }, ["Stock"]),
-            h("input", { id: `qty-${product.id}`, "data-sku": product.id, inputmode: "numeric", value: String(product.qty), maxlength: "4" }),
-          ]),
-        ]))) : h("p", {}, ["No products yet."]),
-        shop.products.length ? h("button", { type: "submit", class: "primary" }, ["Save stock counts"]) : null,
+        filtered.length ? h("button", { type: "submit", class: "primary" }, ["Save stock counts"]) : null,
       ]),
       h("form", { id: "product-form", class: "ops-card" }, [
         h("h2", {}, ["Add a product"]),
         field("Product name", "product-name", "text", "", "off"),
-        field("Category", "product-cat", "text", categoriesFor(shop)[0], "off"),
-        field("Price in HKD", "product-price", "text", "", "off"),
-        field("Opening stock quantity", "product-qty", "text", "6", "off"),
+        field("Category", "product-cat", "text", cats[0], "off"),
+        h("div", { class: "field-pair" }, [
+          field("Price in HKD", "product-price", "text", "", "off"),
+          field("Opening stock", "product-qty", "text", "6", "off"),
+        ]),
+        h("div", { class: "field" }, [
+          h("label", { for: "product-photo" }, ["Product photo (optional, max 2 MB)"]),
+          h("input", { id: "product-photo", name: "product-photo", type: "file", accept: "image/*" }),
+          state.pendingProductPhoto
+            ? h("div", { class: "upload-preview-row" }, [
+                h("img", { class: "row-thumb", src: state.pendingProductPhoto, alt: "New product preview" }),
+                h("span", { class: "slot-meta" }, ["Custom photo ready"]),
+              ])
+            : null,
+          h("p", { id: "product-photo-error", class: "error" }),
+        ]),
         h("div", { class: "field" }, [
           h("label", { for: "sell-by" }, ["Sell-by / harvest date (optional)"]),
           h("input", { id: "sell-by", name: "sell-by", type: "date" }),
@@ -2117,6 +2258,17 @@ function bind() {
     }
   });
   document.addEventListener("change", onChange);
+  document.addEventListener("input", (event) => {
+    if (event.target && event.target.id === "product-search") {
+      state.productSearch = event.target.value;
+      render();
+      const box = document.querySelector("#product-search");
+      if (box) {
+        box.focus();
+        box.setSelectionRange(box.value.length, box.value.length);
+      }
+    }
+  });
   document.addEventListener("submit", onSubmit);
   document.addEventListener("click", onAction);
 
@@ -2334,6 +2486,24 @@ function onChange(event) {
   const input = event.target;
   const shop = current();
   if (input.id === "photo") takePhoto(input, shop);
+  if (input.id === "product-photo") takeProductPhoto(input);
+}
+
+function takeProductPhoto(input) {
+  const file = input.files && input.files[0];
+  const error = document.querySelector("#product-photo-error");
+  if (!file || !file.type.startsWith("image/")) {
+    if (error) error.textContent = "Choose an image file.";
+    return;
+  }
+  if (file.size > 2000000) {
+    if (error) error.textContent = "Choose an image under 2 MB.";
+    return;
+  }
+  if (state.pendingProductPhoto.startsWith("blob:")) URL.revokeObjectURL(state.pendingProductPhoto);
+  state.pendingProductPhoto = URL.createObjectURL(file);
+  if (error) error.textContent = "";
+  render();
 }
 
 function takePhoto(input, shop) {
@@ -2447,6 +2617,50 @@ function onAction(event) {
       say(`Previewing ${patch.skinLabel} + ${patch.frameLabel} in Draft. Live shop unchanged until Publish.`);
       render();
     }
+    return;
+  }
+
+  if (action === "filter-products") {
+    state.productFilter = id || "all";
+    render();
+    return;
+  }
+
+  if (action === "step-stock") {
+    const shop = current();
+    const product = shop.products.find((p) => p.id === id);
+    const delta = Number(key);
+    if (product && Number.isInteger(delta)) {
+      const next = Math.max(0, Math.min(9999, (product.qty || 0) + delta));
+      product.qty = next;
+      shop.hasCustomContent = true;
+      shop.lastSaved = "Stock updated";
+      say(`${product.name} stock set to ${next}.`);
+      render();
+    }
+    return;
+  }
+
+  if (action === "ask-delete-sku") {
+    state.confirmDeleteSku = id;
+    render();
+    return;
+  }
+
+  if (action === "cancel-delete-sku") {
+    state.confirmDeleteSku = "";
+    render();
+    return;
+  }
+
+  if (action === "confirm-delete-sku") {
+    const shop = current();
+    shop.products = shop.products.filter((p) => p.id !== id);
+    state.confirmDeleteSku = "";
+    shop.hasCustomContent = true;
+    shop.lastSaved = "Product removed";
+    say("Product removed from draft catalog.");
+    render();
     return;
   }
 
@@ -2882,9 +3096,10 @@ function saveProduct(form) {
     cents,
     qty,
     sellBy: form.querySelector("#sell-by").value,
-    photo: defaultPhotoFor(shop),
+    photo: state.pendingProductPhoto || defaultPhotoFor(shop),
     tags,
   });
+  state.pendingProductPhoto = "";
   shop.hasCustomContent = true;
   shop.lastSaved = "Draft saved just now";
   render();
