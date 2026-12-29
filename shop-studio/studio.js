@@ -8,6 +8,9 @@ import {
   applyFrameChoice,
   undoFrameChoice,
 } from "./modules/frames.js";
+import { ROLES } from "../contracts/types-and-events.js";
+import { createAiToolRunner } from "../contracts/ai-capabilities.js";
+import { runHybridAssistant } from "./modules/ai-assistant.js";
 
 export const THEMES = new Set(["field", "bloom"]);
 export const BUILTIN_PAGES = ["storefront", "stock", "checkout", "payment"];
@@ -409,6 +412,20 @@ const state = {
   confirmRemove: "",
   brief: "",
   suggestionKey: "",
+  aiOpen: false,
+  aiMode: "customer",
+  aiBusy: false,
+  aiMessages: [
+    {
+      role: "assistant",
+      reply: "Hi! Switch between Customer Shopping (product suggestions across published shops) and Shop Owner Copilot (build your shop theme/layout/story draft or check stock & confirmed sales).",
+      cards: [],
+      draftPatch: null,
+      report: null,
+      toolsUsed: [],
+      source: "local",
+    },
+  ],
   shops: {
     seller1: shopSeedFromNiche("seller1", "clothing", "field", "rail-shelf", "published"),
     seller2: shopSeedFromNiche("seller2", "fruits", "bloom", "split-left", "published"),
@@ -1368,6 +1385,7 @@ function render() {
   const main = document.querySelector("#main");
   main.replaceChildren(viewNode());
   syncDialog();
+  renderAiDrawer();
   wireRails(document);
   const key = `${state.role}|${state.view}|${state.active}|${state.liveSlug}`;
   if (focusKey && focusKey !== key) {
@@ -2042,6 +2060,23 @@ function wireRails(root) {
 function bind() {
   document.querySelector("#role-owner").addEventListener("click", () => setRole("owner"));
   document.querySelector("#role-ngo").addEventListener("click", () => setRole("ngo"));
+  const aiBtn = document.querySelector("#ai-open");
+  if (aiBtn) {
+    aiBtn.addEventListener("click", () => {
+      state.aiOpen = !state.aiOpen;
+      render();
+      if (state.aiOpen) {
+        const input = document.querySelector("#ai-input");
+        if (input) input.focus();
+      }
+    });
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && state.aiOpen) {
+      state.aiOpen = false;
+      render();
+    }
+  });
   document.querySelector("#font-sm").addEventListener("click", () => setFont("sm"));
   document.querySelector("#font-md").addEventListener("click", () => setFont("md"));
   document.querySelector("#font-lg").addEventListener("click", () => setFont("lg"));
@@ -2093,6 +2128,187 @@ function bind() {
       render();
     }
   });
+}
+
+function buildStudioAiRunner() {
+  return createAiToolRunner({
+    listPublishedShops: () =>
+      Object.values(state.shops)
+        .filter((s) => s.status === "published" && s.published)
+        .map((s) => ({ ...s.published, shopId: s.id, active: true })),
+    getShopDraft: (shopId) => {
+      const s = state.shops[shopId];
+      if (!s) return null;
+      return {
+        ...s,
+        shopId: s.id,
+        design: { ...s.design },
+        products: (s.products || []).map((p) => ({ ...p, productId: p.id })),
+      };
+    },
+    getSellerReport: (actor, shopId) => {
+      if (actor?.role !== ROLES.SELLER || actor?.shopId !== shopId) {
+        throw Object.assign(new Error("Forbidden"), { code: 403 });
+      }
+      const s = state.shops[shopId];
+      const sales = s?.sales || [];
+      return {
+        confirmedOrders: sales.length,
+        unitsSold: sales.reduce((sum, row) => sum + (row.qty || 0), 0),
+        earningsCents: sumCents(sales),
+      };
+    },
+  });
+}
+
+function renderAiDrawer() {
+  const drawer = document.querySelector("#ai-drawer");
+  const trigger = document.querySelector("#ai-open");
+  if (trigger) trigger.setAttribute("aria-expanded", String(state.aiOpen));
+  if (!drawer) return;
+  drawer.hidden = !state.aiOpen;
+  if (!state.aiOpen) return;
+
+  const quickPrompts = state.aiMode === "customer"
+    ? [
+        "handmade mug under $200",
+        "fresh organic fruit under $70",
+        "black outerwear or carry tote",
+      ]
+    : [
+        "check low stock and sales report",
+        "warm terracotta clay with story sidebar",
+        "midnight ink dark look with dual highlight",
+      ];
+
+  drawer.replaceChildren(
+    h("div", { class: "ai-drawer-head" }, [
+      h("div", {}, [
+        h("h2", {}, ["Free AI Helper"]),
+        h("span", { class: "ai-msg-meta" }, ["Zero-cost · Scoped & Privacy-Safe"]),
+      ]),
+      h("button", { "data-action": "ai-close", "aria-label": "Close AI Helper" }, ["Close"]),
+    ]),
+    h("div", { class: "ai-mode-bar", role: "group", "aria-label": "AI Assistant Mode" }, [
+      h("button", {
+        "data-action": "ai-mode",
+        "data-id": "customer",
+        "aria-pressed": String(state.aiMode === "customer"),
+      }, ["Customer Shopping"]),
+      h("button", {
+        "data-action": "ai-mode",
+        "data-id": "seller",
+        "aria-pressed": String(state.aiMode === "seller"),
+      }, ["Shop Owner Copilot"]),
+    ]),
+    h("div", { class: "ai-thread", "aria-live": "polite" }, state.aiMessages.map((msg, idx) => h("div", {
+      class: `ai-msg ${msg.role === "user" ? "is-user" : ""}`,
+    }, [
+      h("p", {}, [msg.reply]),
+      msg.cards && msg.cards.length
+        ? h("ul", { class: "ai-card-list" }, msg.cards.map((item) => h("li", { class: "ai-prod-card" }, [
+            h("div", {}, [
+              h("strong", {}, [item.name]),
+              h("div", { class: "ai-msg-meta" }, [`${item.shopName} · ${formatHkd(item.cents)} · ${item.qty} in stock`]),
+            ]),
+            h("button", {
+              class: "chip",
+              "data-action": "switch-live",
+              "data-slug": item.slug,
+            }, ["View →"]),
+          ])))
+        : null,
+      msg.report
+        ? h("div", { class: "ai-report-grid" }, [
+            ...(msg.report.stock
+              ? [
+                  h("div", { class: "ai-report-box" }, [
+                    h("span", { class: "ai-msg-meta" }, ["Total SKUs / Low"]),
+                    h("strong", { class: "num" }, [`${msg.report.stock.totalSkus} SKUs · ${msg.report.stock.lowStockCount} low`]),
+                  ]),
+                  h("div", { class: "ai-report-box" }, [
+                    h("span", { class: "ai-msg-meta" }, ["Out / Sell-by"]),
+                    h("strong", { class: "num" }, [`${msg.report.stock.outOfStockCount} out · ${msg.report.stock.expiringSoonCount} dated`]),
+                  ]),
+                ]
+              : []),
+            ...(msg.report.sales
+              ? [
+                  h("div", { class: "ai-report-box" }, [
+                    h("span", { class: "ai-msg-meta" }, ["Confirmed Orders"]),
+                    h("strong", { class: "num" }, [`${msg.report.sales.confirmedOrders} orders (${msg.report.sales.unitsSold} units)`]),
+                  ]),
+                  h("div", { class: "ai-report-box" }, [
+                    h("span", { class: "ai-msg-meta" }, ["Confirmed Sales"]),
+                    h("strong", { class: "num" }, [formatHkd(msg.report.sales.earningsCents)]),
+                  ]),
+                ]
+              : []),
+          ])
+        : null,
+      msg.draftPatch
+        ? h("div", { class: "frame-toolbar" }, [
+            h("button", {
+              class: "primary",
+              "data-action": "ai-apply-draft",
+              "data-id": String(idx),
+            }, ["Preview in Draft"]),
+            h("button", { "data-action": "undo-frame" }, ["Undo frame"]),
+          ])
+        : null,
+      msg.toolsUsed && msg.toolsUsed.length
+        ? h("span", { class: "ai-msg-meta" }, [`Tools: ${msg.toolsUsed.join(", ")} (${msg.source || "local"})`])
+        : null,
+    ]))),
+    h("div", { class: "ai-drawer-foot" }, [
+      h("div", { class: "ai-prompts" }, quickPrompts.map((p) => h("button", {
+        class: "chip",
+        "data-action": "ai-prompt",
+        "data-key": p,
+      }, [p]))),
+      h("form", { id: "ai-form", class: "ai-form" }, [
+        h("label", { for: "ai-input", class: "visually-hidden" }, ["Ask the AI Helper"]),
+        h("input", {
+          id: "ai-input",
+          type: "text",
+          maxlength: "280",
+          placeholder: state.aiMode === "customer"
+            ? "e.g. handmade mug under $200..."
+            : "e.g. low stock, sales report, or warm clay sidebar...",
+        }),
+        h("button", { type: "submit", class: "primary", disabled: state.aiBusy }, [state.aiBusy ? "..." : "Ask"]),
+      ]),
+    ]),
+  );
+}
+
+async function submitAiQuery(queryText) {
+  const clean = String(queryText || "").trim();
+  if (!clean || state.aiBusy) return;
+  state.aiMessages.push({ role: "user", reply: clean });
+  state.aiBusy = true;
+  render();
+
+  const shop = current();
+  const actor = state.role === "ngo"
+    ? { role: ROLES.NGO_ADMIN, userId: "ngo-admin" }
+    : { role: ROLES.SELLER, userId: `owner-${shop.id}`, shopId: shop.id };
+
+  const res = await runHybridAssistant({
+    mode: state.aiMode,
+    query: clean,
+    actor,
+    runner: buildStudioAiRunner(),
+    currentShop: shop,
+    workerEndpoint: typeof window !== "undefined" ? (window.NEIGHBOUR_AI_ENDPOINT || "") : "",
+  });
+
+  state.aiMessages.push({ role: "assistant", ...res });
+  if (state.aiMessages.length > 20) state.aiMessages = state.aiMessages.slice(-20);
+  state.aiBusy = false;
+  render();
+  const thread = document.querySelector(".ai-thread");
+  if (thread) thread.scrollTop = thread.scrollHeight;
 }
 
 function syncDetailsFormToDraft(shop) {
@@ -2196,6 +2412,43 @@ function onAction(event) {
   const action = button.dataset.action;
   const id = button.dataset.id || "";
   const key = button.dataset.key || "";
+
+  if (action === "ai-close") {
+    state.aiOpen = false;
+    render();
+    return;
+  }
+
+  if (action === "ai-mode") {
+    state.aiMode = id === "seller" ? "seller" : "customer";
+    render();
+    return;
+  }
+
+  if (action === "ai-prompt") {
+    submitAiQuery(key);
+    return;
+  }
+
+  if (action === "ai-apply-draft") {
+    const msg = state.aiMessages[Number(id)];
+    const patch = msg?.draftPatch;
+    if (patch && state.role === "owner") {
+      const shop = current();
+      applyThemeSkinOnly(shop, patch.skin);
+      applyFrameChoice(shop, patch.frame);
+      if (patch.story) {
+        shop.design.story = patch.story;
+        shop.hasCustomContent = true;
+      }
+      shop.lastSaved = "AI draft preview applied";
+      state.view = "design";
+      syncHash();
+      say(`Previewing ${patch.skinLabel} + ${patch.frameLabel} in Draft. Live shop unchanged until Publish.`);
+      render();
+    }
+    return;
+  }
 
   if (action === "filter-axis") {
     const hub = document.querySelector(".direction-hub");
@@ -2525,6 +2778,14 @@ function onSubmit(event) {
   const form = event.target;
   if (!(form instanceof HTMLFormElement)) return;
 
+  if (form.id === "ai-form") {
+    event.preventDefault();
+    const input = form.querySelector("#ai-input");
+    const text = input ? input.value.trim() : "";
+    if (input) input.value = "";
+    submitAiQuery(text);
+    return;
+  }
   if (form.id === "brief-form") {
     event.preventDefault();
     const text = form.querySelector("#brief").value.trim();

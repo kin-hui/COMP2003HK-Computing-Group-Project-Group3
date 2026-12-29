@@ -12,6 +12,7 @@ import {
 } from "./modules/frames.js";
 import { ROLES, ORDER_STATUSES, createContractStore } from "../contracts/types-and-events.js";
 import { AI_CAPABILITIES, CAPABILITY_EFFECTS, createAiToolRunner } from "../contracts/ai-capabilities.js";
+import { parseCustomerIntent, parseSellerIntent, runHybridAssistant } from "./modules/ai-assistant.js";
 
 /* 1. Core studio helpers */
 assert.deepEqual([...THEMES], ["field", "bloom"]);
@@ -222,4 +223,45 @@ assert.throws(() => aiTools.salesSummary(ngoAdmin, { shopId: "shopA" }), (err) =
 assert.throws(() => aiTools.salesSummary(sellerA, { shopId: "shopB" }), (err) => err.code === 403);
 assert.throws(() => aiTools.previewAppearance(sellerA, { skin: "neon-purple" }), (err) => err.code === 400);
 
-console.log("shop-studio checks passed (helpers + 17 themes + 16 frames + 2-shop contract + AI capabilities)");
+/* 5. Free Hybrid AI Assistant (Customer Suggestions + Seller Page Builder + Stock/Sales Reports) */
+const custParsed = parseCustomerIntent("blue canvas tote under HK$200");
+assert.equal(custParsed.maxPriceCents, 20000);
+assert.equal(custParsed.tags.includes("blue"), true);
+
+const sellerParsed = parseSellerIntent("I sell handmade soy candles in Sai Kung, warm terracotta clay with a story sidebar");
+assert.equal(sellerParsed.skin, "terracotta");
+assert.equal(sellerParsed.frame, "story-sidebar");
+assert.equal(sellerParsed.draftStory.includes("handmade soy candles"), true);
+
+const aiCustReply = await runHybridAssistant({
+  mode: "customer",
+  query: "blue canvas under $250",
+  actor: buyer1,
+  runner: aiTools,
+});
+assert.equal(aiCustReply.source, "local");
+assert.equal(aiCustReply.cards.length >= 1, true);
+assert.equal(aiCustReply.cards.every((c) => c.cents <= 25000), true);
+
+const aiSellerReply = await runHybridAssistant({
+  mode: "seller",
+  query: "check low stock and sales report, and try midnight ink with story sidebar",
+  actor: sellerA,
+  runner: aiTools,
+});
+assert.equal(aiSellerReply.report.stock.totalSkus, 3);
+assert.equal(aiSellerReply.report.sales.earningsCents, 14800);
+assert.equal(aiSellerReply.draftPatch.skin, "midnight");
+assert.equal(aiSellerReply.draftPatch.frame, "story-sidebar");
+assert.equal(aiDrafts.shopA.published.design.skin, "water"); // published still untouched!
+
+const aiNgoBlocked = await runHybridAssistant({
+  mode: "seller",
+  query: "sales report",
+  actor: ngoAdmin,
+  runner: aiTools,
+});
+assert.equal(aiNgoBlocked.blocked, true);
+assert.equal(aiNgoBlocked.report, null);
+
+console.log("shop-studio checks passed (helpers + 17 themes + 16 frames + 2-shop contract + AI capabilities + free AI assistant)");

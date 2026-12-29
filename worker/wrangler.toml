@@ -1,0 +1,10 @@
+name = "neighbour-studio-ai-proxy"
+main = "ai-proxy.js"
+compatibility_date = "2026-01-01"
+
+# Option 1 (Zero extra accounts): Uncomment to use Cloudflare Workers AI free tier (10,000 neurons/day)
+# [ai]
+# binding = "AI"
+
+# Option 2 (Fastest JSON mode): Set Groq free API key as a secret (NEVER commit keys here):
+# npx wrangler secret put GROQ_API_KEY
