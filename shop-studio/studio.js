@@ -806,14 +806,14 @@ function tplSubnav(shop, activeTab, interactive) {
    STOREFRONT ENGINE 1: EDITORIAL HORIZONTAL PHOTO RAIL (Layout-Facing / Apparel)
    ========================================================= */
 function tplShowroomRail(shop, interactive) {
-  const cats = categoriesFor(shop);
-  const activeIndex = Math.min(state.railCat, cats.length - 1);
+  const cats = shop._allCategories || categoriesFor(shop);
+  const activeCat = cats.find((c) => c.toLowerCase() === String(state.shopCategory || "").toLowerCase()) || "";
   const title = shop.design.title || shop.name;
   const story = shop.design.story;
 
   return h("div", { class: "tpl-body showroom-theme" }, [
     h("div", { class: "showroom-top" }, [
-      h("span", { class: "showroom-mark" }, [title]),
+      h("span", { class: "showroom-mark" }, ["Direct Neighbourhood Maker"]),
       h("div", { class: "showroom-actions" }, [
         h("span", { class: "showroom-pill-lite" }, ["Free Pickup"]),
         h("span", { class: "showroom-pill-lite" }, ["Zero Fee QR Pay"]),
@@ -829,14 +829,14 @@ function tplShowroomRail(shop, interactive) {
       "aria-roledescription": "carousel",
       "aria-label": `${title} lookbook rail`,
     }, [
-      interactive
+      interactive && shop.products.length > 1
         ? h("div", { class: "rail-arrows" }, [
             h("button", { class: "rail-arrow", "data-action": "rail-step", "data-dir": "-1", "aria-label": "Scroll left" }, ["‹"]),
             h("button", { class: "rail-arrow", "data-action": "rail-step", "data-dir": "1", "aria-label": "Scroll right" }, ["›"]),
           ])
         : null,
       h("div", {
-        class: "rail-track",
+        class: `rail-track ${shop.products.length === 1 ? "is-single" : ""}`,
         tabindex: interactive ? "0" : "-1",
         role: "group",
         "aria-label": "Storefront products — scroll horizontally",
@@ -857,7 +857,17 @@ function tplShowroomRail(shop, interactive) {
               h("span", { class: `photo-badge num ${product.qty <= 2 ? "is-low" : ""}` }, [
                 product.qty <= 2 ? `Only ${product.qty} left` : `${product.qty} in stock`,
               ]),
-              h("span", { class: "rollover-pill" }, ["Quick add +"]),
+              interactive
+                ? h("button", {
+                    class: "rollover-pill",
+                    disabled: product.qty <= 0,
+                    "data-action": product.qty > 0 ? "tpl-tab" : "",
+                    "data-id": "payment",
+                    "aria-label": product.qty > 0
+                      ? `View QR payment options for ${product.name}`
+                      : `${product.name} is sold out`,
+                  }, [product.qty > 0 ? "View QR payment →" : "Sold out"])
+                : h("span", { class: "rollover-pill" }, [product.qty > 0 ? "View QR payment →" : "Sold out"]),
             ]),
             h("div", { class: "rail-caption" }, [
               h("p", { class: "rail-name" }, [product.name]),
@@ -868,19 +878,32 @@ function tplShowroomRail(shop, interactive) {
             ]),
           ]))
         : [h("p", { class: "tpl-empty" }, ["Add products to populate your horizontal rail."])]),
-      h("p", { class: "visually-hidden rail-live", role: "status", "aria-live": "polite" }, [""]),
+      h("p", { class: "visually-hidden rail-live", role: "status", "aria-live": "polite" }, [
+        activeCat ? `Showing ${activeCat} (${shop.products.length})` : `Showing all items (${shop.products.length})`,
+      ]),
       h("div", { class: "rail-dock-wrap" }, [
-        h("nav", { class: "rail-dock", "aria-label": "Jump to category" }, cats.map((cat, idx) =>
+        h("nav", { class: "rail-dock", "aria-label": "Filter rail by category" }, [
           interactive
             ? h("button", {
                 class: "dock-pill",
-                "aria-current": idx === activeIndex ? "true" : false,
-                "data-action": "rail-cat",
-                "data-cat": cat,
-                "data-idx": String(idx),
-              }, [cat])
-            : h("span", { class: `dock-pill ${idx === 0 ? "is-on" : ""}` }, [cat]),
-        )),
+                "aria-current": activeCat === "" ? "true" : false,
+                "aria-pressed": String(activeCat === ""),
+                "data-action": "shop-cat",
+                "data-id": "",
+              }, ["All"])
+            : h("span", { class: `dock-pill ${activeCat === "" ? "is-on" : ""}` }, ["All"]),
+          ...cats.map((cat) =>
+            interactive
+              ? h("button", {
+                  class: "dock-pill",
+                  "aria-current": activeCat === cat ? "true" : false,
+                  "aria-pressed": String(activeCat === cat),
+                  "data-action": "shop-cat",
+                  "data-id": cat,
+                }, [cat])
+              : h("span", { class: `dock-pill ${activeCat === cat ? "is-on" : ""}` }, [cat]),
+          ),
+        ]),
       ]),
     ]),
   ]);
@@ -1488,11 +1511,42 @@ function storefrontBrowseBar(shop, filteredCount, totalCount) {
   ]);
 }
 
+function storefrontFooter(shop, interactive) {
+  const methods = (shop.design.paymentMethods || ["PayMe", "FPS", "AlipayHK"]);
+  return h("footer", { class: "store-info-footer", "aria-label": "Shop pickup, delivery and direct payment details" }, [
+    h("div", { class: "store-info-grid" }, [
+      h("div", { class: "store-info-col" }, [
+        h("span", { class: "tpl-kicker" }, ["Self Pickup"]),
+        h("p", { class: "store-info-text" }, [shop.design.pickup || "Local neighbourhood studio pickup available"]),
+      ]),
+      h("div", { class: "store-info-col" }, [
+        h("span", { class: "tpl-kicker" }, ["Local Delivery"]),
+        h("p", { class: "store-info-text num" }, [
+          `${formatHkd(shop.design.deliveryFeeCents || 0)} · ${shop.design.deliveryNote || "Tracked local courier"}`,
+        ]),
+      ]),
+      h("div", { class: "store-info-col" }, [
+        h("span", { class: "tpl-kicker" }, ["Direct QR Settlement · 0% Fee"]),
+        h("div", { class: "store-pay-pills" }, methods.map((m) =>
+          h("span", { class: "showroom-pill-lite" }, [m]),
+        )),
+      ]),
+    ]),
+    interactive
+      ? h("div", { class: "store-info-cta" }, [
+          h("button", { class: "chip", "data-action": "tpl-tab", "data-id": "stock" }, ["Check Live Stock"]),
+          h("button", { class: "primary", "data-action": "tpl-tab", "data-id": "payment" }, ["Order & Pay via QR →"]),
+        ])
+      : null,
+  ]);
+}
+
 function storefront(shop, tab = "storefront", interactive = false) {
   const theme = shop.design.theme === "bloom" ? "bloom" : "field";
   const skin = shop.design.skin || shop.skin || "muji";
   let body = null;
   let browseBar = null;
+  let footer = null;
   if (tab === "checkout") body = tplCheckoutBody(shop);
   else if (tab === "payment") body = tplPaymentBody(shop);
   else {
@@ -1509,7 +1563,7 @@ function storefront(shop, tab = "storefront", interactive = false) {
     });
     browseBar = storefrontBrowseBar(shop, filteredProducts.length, allProducts.length);
     if (filteredProducts.length) {
-      const viewShop = { ...shop, products: filteredProducts };
+      const viewShop = { ...shop, products: filteredProducts, _allCategories: cats };
       body = tab === "stock" ? tplStockBody(viewShop) : tplStorefrontBody(viewShop, interactive);
     } else {
       body = h("div", { class: "tpl-body tpl-inner-page" }, [
@@ -1519,12 +1573,16 @@ function storefront(shop, tab = "storefront", interactive = false) {
         ]),
       ]);
     }
+    if (tab === "storefront") {
+      footer = storefrontFooter(shop, interactive);
+    }
   }
 
   return h("article", { class: `tpl tpl-${theme} skin-${skin}` }, [
     tplSubnav(shop, tab, interactive),
     browseBar,
     body,
+    footer,
   ]);
 }
 
@@ -2916,41 +2974,8 @@ function wireRails(root) {
     if (stage.dataset.wired) continue;
     stage.dataset.wired = "1";
     const track = stage.querySelector(".rail-track");
-    const live = stage.querySelector(".rail-live");
-    const pills = [...stage.querySelectorAll(".dock-pill[data-cat]")];
-    if (!track || !pills.length) continue;
-
-    let raf = 0;
-    const syncActiveFromScroll = () => {
-      raf = 0;
-      const center = track.scrollLeft + track.clientWidth / 2;
-      let nearest = null;
-      let best = Infinity;
-      for (const slide of track.querySelectorAll(".rail-item")) {
-        const mid = slide.offsetLeft + slide.offsetWidth / 2;
-        const dist = Math.abs(mid - center);
-        if (dist < best) {
-          best = dist;
-          nearest = slide;
-        }
-      }
-      if (!nearest) return;
-      const activeCat = nearest.dataset.cat;
-      for (const pill of pills) {
-        if (pill.dataset.cat === activeCat) pill.setAttribute("aria-current", "true");
-        else pill.removeAttribute("aria-current");
-      }
-    };
-
-    track.addEventListener("scroll", () => {
-      if (!raf) raf = requestAnimationFrame(syncActiveFromScroll);
-    }, { passive: true });
-
-    const announce = () => {
-      const currentPill = pills.find((p) => p.getAttribute("aria-current") === "true");
-      if (live && currentPill) live.textContent = `Showing ${currentPill.dataset.cat}`;
-    };
-    if ("onscrollend" in window) track.addEventListener("scrollend", announce);
+    if (!track) continue;
+    track.scrollLeft = 0;
   }
 }
 
@@ -3523,10 +3548,17 @@ function onAction(event) {
   }
 
   if (action === "shop-cat") {
+    const inModal = Boolean(button.closest("#inspect-dialog"));
+    const inDock = Boolean(button.closest(".rail-dock"));
     if (state.view === "design") syncDetailsFormToDraft(current());
     state.shopCategory = id || "";
     state.railCat = 0;
+    say(state.shopCategory ? `Filtered to ${state.shopCategory}.` : "Showing all items.");
     render();
+    const scope = inModal ? document.querySelector("#inspect-dialog") : document.querySelector("#main");
+    const container = scope && scope.querySelector(inDock ? ".rail-dock" : ".store-browse-cats");
+    const nextBtn = container && [...container.querySelectorAll('[data-action="shop-cat"]')].find((el) => (el.dataset.id || "") === state.shopCategory);
+    if (nextBtn) nextBtn.focus();
     return;
   }
 
@@ -3811,28 +3843,6 @@ function onAction(event) {
       const dir = Number(button.dataset.dir || "1");
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       track.scrollBy({ left: dir * 280, behavior: reduced ? "auto" : "smooth" });
-    }
-    return;
-  }
-
-  if (action === "rail-cat") {
-    const stage = button.closest(".rail-stage");
-    const track = stage && stage.querySelector(".rail-track");
-    const cat = button.dataset.cat;
-    state.railCat = Number(button.dataset.idx || "0");
-    if (stage) {
-      for (const p of stage.querySelectorAll(".dock-pill")) {
-        if (p === button) p.setAttribute("aria-current", "true");
-        else p.removeAttribute("aria-current");
-      }
-    }
-    if (track && cat) {
-      const target = [...track.querySelectorAll(".rail-item")].find((el) => el.dataset.cat === cat);
-      if (target) {
-        const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        const left = target.offsetLeft - (track.clientWidth - target.offsetWidth) / 2;
-        track.scrollTo({ left: Math.max(0, left), behavior: reduced ? "auto" : "smooth" });
-      }
     }
     return;
   }

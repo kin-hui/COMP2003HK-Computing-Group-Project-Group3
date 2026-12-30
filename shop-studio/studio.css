@@ -3650,6 +3650,79 @@ html.contrast .mood-swatch-strip {
   color: #f1f5f9;
   border-color: #334155;
 }
+.rail-track.is-single {
+  justify-content: center;
+}
+.store-info-footer {
+  display: grid;
+  gap: var(--space-md);
+  padding: var(--space-lg) var(--space-md);
+  border-block-start: 1px solid var(--t-line, var(--line));
+  background: var(--t-tint, var(--subtle));
+}
+.store-info-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-md);
+}
+.store-info-col {
+  display: grid;
+  gap: var(--space-2xs);
+  align-content: start;
+}
+.store-info-text {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--ink);
+}
+.store-pay-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+}
+.store-info-cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  align-items: center;
+}
+.skin-midnight .store-info-footer {
+  background: #141c2f;
+  border-color: #2b3854;
+}
+.skin-midnight .store-info-text {
+  color: #e2e8f0;
+}
+.skin-midnight .showroom-pill-lite {
+  background: var(--t-pill-bg, #1e293b);
+  color: var(--t-pill-ink, #f1f5f9);
+  border-color: #334155;
+}
+.rail-dock {
+  justify-content: center;
+}
+button.rollover-pill {
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
+}
+button.rollover-pill:focus-visible {
+  opacity: 1;
+  transform: translateY(0);
+  outline: 2px solid var(--focus, #2563eb);
+  outline-offset: 2px;
+}
+button.rollover-pill:disabled {
+  opacity: 0.78;
+  cursor: not-allowed;
+}
+@media (hover: none) {
+  button.rollover-pill {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
 
 /* =========================================================
    INLINE AI THEME HELPER DOCK + FULL PC / TABLET / MOBILE RESPONSIVENESS
