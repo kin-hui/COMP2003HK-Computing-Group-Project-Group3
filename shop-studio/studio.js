@@ -61,6 +61,130 @@ export function sumCents(rows) {
   return rows.reduce((sum, row) => sum + row.qty * row.cents, 0);
 }
 
+/**
+ * [P1 → P2/P3/P5/P6/P7/P8/AI] Normalize UI session into canonical contract actor.
+ * AI-SCOPE: public-read
+ */
+export function toContractActor(session) {
+  if (!session || !session.role) {
+    return { role: "customer", userId: "guest", shopId: null };
+  }
+  const roleMap = {
+    owner: "seller",
+    seller: "seller",
+    ngo: "ngo_admin",
+    ngo_admin: "ngo_admin",
+    customer: "customer",
+    guest: "customer",
+  };
+  return {
+    role: roleMap[session.role] || "customer",
+    userId: session.id || session.userId || "guest",
+    shopId: session.shopId || null,
+  };
+}
+
+/**
+ * [P1 → P2/P5/P7] Build the real deployed public customer URL for a shop slug.
+ * AI-SCOPE: public-read
+ */
+export function publicShopUrl(slug) {
+  const clean = encodeURIComponent(String(slug || "").trim());
+  if (typeof window !== "undefined" && window.location && window.location.origin && window.location.origin !== "null") {
+    return `${window.location.origin}${window.location.pathname}#/shop/${clean}`;
+  }
+  return `#/shop/${clean}`;
+}
+
+/**
+ * [P2 → P1/P3/P5] Validate whether a shop draft is ready to publish for external customers.
+ * AI-SCOPE: seller-scoped-read
+ */
+export function evaluatePublishReadiness(shop) {
+  const title = String(shop?.design?.title || shop?.name || "").trim();
+  const slug = String(shop?.slug || "").trim();
+  const products = Array.isArray(shop?.products) ? shop.products : [];
+  const sellableProducts = products.filter((p) => Number.isInteger(p.qty) && p.qty > 0 && Number.isInteger(p.cents) && p.cents >= 0);
+  const pickup = String(shop?.design?.pickup || "").trim();
+  const deliveryNote = String(shop?.design?.deliveryNote || "").trim();
+  const methods = Array.isArray(shop?.design?.paymentMethods) ? shop.design.paymentMethods.filter(Boolean) : [];
+  const hasCustomQr = Boolean(String(shop?.design?.qrPhotoUrl || "").trim());
+
+  const checks = [
+    { id: "identity", label: "Shop name & unique URL slug", passed: Boolean(title && slug), fixView: "design" },
+    { id: "catalog", label: "At least 1 in-stock priced product", passed: sellableProducts.length >= 1, fixView: "products" },
+    { id: "fulfilment", label: "Pickup schedule & delivery instructions", passed: Boolean(pickup && deliveryNote), fixView: "design" },
+    { id: "payment", label: "At least 1 direct QR payment method enabled", passed: methods.length >= 1, fixView: "setup" },
+    { id: "custom-qr", label: "Custom seller QR uploaded (recommended)", passed: hasCustomQr, optional: true, fixView: "setup" },
+  ];
+  const missing = checks.filter((c) => !c.optional && !c.passed);
+  return { ready: missing.length === 0, checks, missing };
+}
+
+/**
+ * [AI → P4] Extract controlled search tokens from an uploaded buyer photo filename.
+ * AI-SCOPE: public-read
+ */
+export function extractPhotoSearchKeywords(filename = "") {
+  const stem = String(filename || "")
+    .replace(/\.[^.]+$/, "")
+    .replace(/[^a-zA-Z0-9]+/g, " ")
+    .toLowerCase();
+  const stop = new Set(["img", "image", "photo", "pic", "picture", "screenshot", "dsc", "pxl", "whatsapp", "copy", "final", "edit"]);
+  return stem
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !/^\d+$/.test(w) && !stop.has(w))
+    .slice(0, 6);
+}
+
+/**
+ * [P2/P3/P5] Convert a validated image File into a durable compressed Data URL
+ * so cover photos, product photos, and seller QRs survive reloads and JSON sync.
+ * AI-SCOPE: not agent-exposed
+ */
+function fileToDurableImageDataUrl(file, maxDim = 720) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read image file."));
+    reader.onload = () => {
+      const rawUrl = String(reader.result || "");
+      if (!rawUrl.startsWith("data:image/")) {
+        reject(new Error("Invalid image data."));
+        return;
+      }
+      if (typeof Image === "undefined" || typeof document === "undefined") {
+        resolve(rawUrl);
+        return;
+      }
+      const img = new Image();
+      img.onerror = () => reject(new Error("Invalid or corrupt image file."));
+      img.onload = () => {
+        try {
+          const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+          const w = Math.max(1, Math.round((img.width || 1) * scale));
+          const hPx = Math.max(1, Math.round((img.height || 1) * scale));
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = hPx;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            resolve(rawUrl);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, w, hPx);
+          const mime = file.type === "image/png" ? "image/png" : "image/jpeg";
+          const out = canvas.toDataURL(mime, 0.72);
+          resolve(out.length < rawUrl.length ? out : rawUrl);
+        } catch {
+          reject(new Error("Could not process image file."));
+        }
+      };
+      img.src = rawUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 /* =========================================================
    CURATED 2026 CATALOG SEEDS BY THEME & PRODUCT CATEGORY
    ========================================================= */
@@ -429,7 +553,7 @@ function createDefaultShops() {
   s1.onboarded = true;
   s1.ownerEmail = "owner1@clothyoak.hk";
 
-  const s2 = shopSeedFromNiche("seller2", "water", "bloom", "split-left", "draft");
+  const s2 = shopSeedFromNiche("seller2", "water", "bloom", "split-left", "draft", { includeDemoActivity: false });
   s2.onboarded = false;
   s2.ownerEmail = "owner2@newmaker.hk";
   s2.name = "My Neighbourhood Shop";
@@ -469,6 +593,9 @@ const state = {
   pendingProductPhoto: "",
   orderFilter: "all",
   copiedUrl: false,
+  publishError: "",
+  storageWarning: "",
+  uploadingMedia: false,
   onboardDraftName: "",
   loginError: "",
   brief: "",
@@ -524,6 +651,10 @@ function resetShopBrowseFilters() {
 function resetSessionTransientState() {
   state.sessionEpoch += 1;
   state.aiBusy = false;
+  state.uploadingMedia = false;
+  state.publishError = "";
+  state.storageWarning = "";
+  state.pendingProductPhoto = "";
   state.aiMessages = defaultAiWelcome();
   state.aiMode = state.role === "owner" ? "seller" : "customer";
   state.brief = "";
@@ -533,12 +664,16 @@ function resetSessionTransientState() {
 }
 
 function persistState() {
-  if (typeof window === "undefined") return;
-  savePersistedStudio({
+  if (typeof window === "undefined") return true;
+  const ok = savePersistedStudio({
     session: state.session,
     shops: state.shops,
     seededDemoCraft: state.seededDemoCraft,
   });
+  state.storageWarning = ok
+    ? ""
+    : "Browser storage is full — use smaller photos so changes save reliably.";
+  return ok;
 }
 
 function hydrateState() {
@@ -648,7 +783,7 @@ function uniqueSlug(raw, excludeId = "") {
   return `${base}${n}`;
 }
 
-function shopSeedFromNiche(id, nicheKey, theme, variant, status = "draft") {
+function shopSeedFromNiche(id, nicheKey, theme, variant, status = "draft", { includeDemoActivity = true, startEmptyProducts = false } = {}) {
   const seed = CATALOG_SEEDS[nicheKey] || CATALOG_SEEDS.clothing;
   const frameId = normalizeFrameId(variant);
   const shop = {
@@ -674,24 +809,26 @@ function shopSeedFromNiche(id, nicheKey, theme, variant, status = "draft") {
       deliveryFeeCents: seed.deliveryFeeCents,
       deliveryNote: seed.deliveryNote,
       paymentMethods: ["PayMe", "FPS", "AlipayHK"],
-      payCodeNote: "Add order ref NGO-1048 in your PayMe or FPS note, then upload your screenshot.",
+      payCodeNote: "Include your order ref in your PayMe or FPS transfer note, then upload your payment screenshot.",
       qrPhotoUrl: "",
     },
-    products: seed.products.map((p) => ({ ...p })),
-    customers: [{ id: `cust-${id}`, name: "Sample Customer", email: "customer@2003.example" }],
-    sales: [{ ref: "NGO-1048", product: seed.products[0].name, qty: 2, cents: seed.products[0].cents, method: "PayMe", status: "seller_confirmed" }],
-    pendingOrders: [
-      {
-        id: `ord-${id}-1`,
-        ref: "NGO-1052",
-        product: (seed.products[1] || seed.products[0]).name,
-        qty: 1,
-        cents: (seed.products[1] || seed.products[0]).cents,
-        method: "FPS",
-        fulfilment: "Free Neighbourhood Pickup",
-        status: "receipt_uploaded",
-      },
-    ],
+    products: startEmptyProducts ? [] : seed.products.map((p) => ({ ...p })),
+    customers: includeDemoActivity ? [{ id: `cust-${id}`, name: "Sample Customer", email: "customer@2003.example" }] : [],
+    sales: includeDemoActivity ? [{ ref: "NGO-1048", product: seed.products[0].name, qty: 2, cents: seed.products[0].cents, method: "PayMe", status: "seller_confirmed" }] : [],
+    pendingOrders: includeDemoActivity
+      ? [
+          {
+            id: `ord-${id}-1`,
+            ref: "NGO-1052",
+            product: (seed.products[1] || seed.products[0]).name,
+            qty: 1,
+            cents: (seed.products[1] || seed.products[0]).cents,
+            method: "FPS",
+            fulfilment: "Free Neighbourhood Pickup",
+            status: "receipt_uploaded",
+          },
+        ]
+      : [],
     published: null,
   };
   if (status === "published") shop.published = snapshotPublished(shop);
@@ -1375,27 +1512,35 @@ function tplCheckoutBody(shop) {
 }
 
 function tplPaymentBody(shop) {
+  const methods = (shop.design.paymentMethods || []).length ? shop.design.paymentMethods : ["PayMe", "FPS", "AlipayHK"];
+  const hasCustomQr = Boolean(shop.design.qrPhotoUrl);
   return h("div", { class: "tpl-body tpl-inner-page" }, [
     h("div", { class: "inner-head" }, [
       h("p", { class: "tpl-kicker" }, ["Built-in Page 04 · Zero-Fee Direct Settlement"]),
       h("h3", { class: "inner-title" }, ["Pay Seller Directly via QR"]),
-      h("p", { class: "note" }, ["2003 NGO never holds funds. Scan the shop owner's QR code, write the order code, and upload your receipt."]),
+      h("p", { class: "note" }, ["2003 NGO never holds funds. Scan the shop owner's QR code, write your order code, and upload your receipt."]),
     ]),
     h("div", { class: "qr-grid" }, [
-      ...shop.design.paymentMethods.map((method) => h("div", { class: "inner-card qr-card" }, [
-        qrGraphic(`${shop.design.title || shop.name} · ${method}`),
-        h("p", { class: "slot-meta" }, [
-          method === "AlipayHK"
-            ? "Scan collect QR & upload payment screenshot."
-            : "Include order ref NGO-1048 in your transfer note.",
-        ]),
-      ])),
+      ...(hasCustomQr
+        ? [h("div", { class: "inner-card qr-card" }, [
+            h("img", { class: "qr-upload-img qr-live-img", src: shop.design.qrPhotoUrl, alt: `${shop.design.title || shop.name} direct payment QR` }),
+            h("p", { class: "qr-caption" }, [`${shop.design.title || shop.name} · ${methods.join(" / ")}`]),
+            h("p", { class: "slot-meta" }, ["Official seller payment QR · 0% platform fee"]),
+          ])]
+        : methods.map((method) => h("div", { class: "inner-card qr-card" }, [
+            qrGraphic(`${shop.design.title || shop.name} · ${method}`),
+            h("p", { class: "slot-meta" }, [
+              method === "AlipayHK"
+                ? "Scan collect QR & upload payment screenshot."
+                : "Include your order ref in your transfer note.",
+            ]),
+          ]))),
       h("div", { class: "inner-card receipt-card" }, [
         h("h4", {}, ["Upload payment receipt"]),
         h("p", { class: "slot-meta" }, [shop.design.payCodeNote]),
         h("div", { class: "receipt-drop" }, [
-          h("strong", {}, ["Order ref: NGO-1048"]),
-          h("p", { class: "slot-meta" }, ["Drop screenshot here to notify seller."]),
+          h("strong", {}, ["Order ref assigned at checkout"]),
+          h("p", { class: "slot-meta" }, ["Upload screenshot after scanning the seller QR to notify the shop owner."]),
         ]),
       ]),
     ]),
@@ -2448,6 +2593,7 @@ function designView() {
         ]),
         field("Free pickup time & address", "shop-pickup", "text", shop.design.pickup, "off"),
         field("Seller delivery fee (HKD)", "shop-fee", "text", String(shop.design.deliveryFeeCents / 100), "off"),
+        field("Delivery instructions / timing", "shop-delivery-note", "text", shop.design.deliveryNote || "", "off"),
         h("div", { class: "card-actions" }, [
           h("button", { "data-action": "save-draft" }, ["Save draft"]),
           h("button", { type: "submit", class: "primary" }, ["Save & continue →"]),
@@ -2671,6 +2817,8 @@ function setupView() {
   const pendingList = (shop.pendingOrders || []).filter((o) => o.status === "receipt_uploaded");
   const disputedList = (shop.pendingOrders || []).filter((o) => o.status === "disputed");
   const allMethods = ["PayMe", "FPS", "AlipayHK"];
+  const readiness = evaluatePublishReadiness(shop);
+  const liveUrl = publicShopUrl(shop.slug);
 
   const combinedOrders = [
     ...pendingList.map((o) => ({ ...o, kind: "pending" })),
@@ -2729,10 +2877,9 @@ function setupView() {
 
     h("div", { class: "url-publish-bar" }, [
       h("div", {}, [
-        h("span", { class: "tpl-kicker" }, ["Public Shopper Sub-page URL"]),
+        h("span", { class: "tpl-kicker" }, ["Customer Storefront URL (local preview until shared API is connected)"]),
         h("p", { class: "url-preview-big" }, [
-          "mainsite.com/",
-          h("strong", {}, [shop.slug]),
+          h("code", { class: "route-code" }, [liveUrl]),
           h("span", { class: `status-dot ${shop.status === "published" ? "is-live" : ""}` }, [
             shop.status === "published" ? "Published" : "Draft",
           ]),
@@ -2740,8 +2887,33 @@ function setupView() {
       ]),
       h("div", { class: "actions" }, [
         h("button", { class: "chip", "data-action": "copy-shop-url" }, [state.copiedUrl ? "Copied ✓" : "Copy link"]),
-        h("button", { "data-go": "live-shop" }, ["Open shopper sub-page ↗"]),
+        shop.published
+          ? h("button", { "data-action": "switch-live", "data-slug": shop.published.slug }, ["Open customer view ↗"])
+          : h("button", { disabled: true, title: "Publish first to open customer view" }, ["Open customer view ↗"]),
       ]),
+    ]),
+
+    h("div", { class: `readiness-card ${readiness.ready ? "is-ready" : "is-blocked"}`, role: "region", "aria-label": "Publish readiness checklist" }, [
+      h("div", { class: "ops-card-head" }, [
+        h("strong", {}, [readiness.ready ? "Ready to publish ✓" : `Complete ${readiness.missing.length} required item${readiness.missing.length === 1 ? "" : "s"} before publishing`]),
+        h("span", { class: "slot-meta" }, ["Cart, filters, stock & QR checkout are built in automatically"]),
+      ]),
+      h("ul", { class: "readiness-list" }, readiness.checks.map((item) => h("li", {
+        class: `readiness-item ${item.passed ? "is-pass" : item.optional ? "is-opt" : "is-miss"}`,
+      }, [
+        h("span", { class: "readiness-mark", "aria-hidden": "true" }, [item.passed ? "✓" : item.optional ? "•" : "!"]),
+        h("span", { class: "visually-hidden" }, [item.passed ? "Completed: " : item.optional ? "Optional: " : "Required: "]),
+        h("span", {}, [item.label]),
+        !item.passed && item.fixView !== "setup"
+          ? h("button", { class: "chip", "data-go": item.fixView }, ["Fix →"])
+          : null,
+      ]))),
+      !readiness.ready && state.publishError
+        ? h("p", { class: "error", role: "alert" }, [state.publishError])
+        : null,
+      state.storageWarning
+        ? h("p", { class: "error", role: "alert" }, [state.storageWarning])
+        : null,
     ]),
 
     h("div", { class: "ops-grid" }, [
@@ -3226,9 +3398,12 @@ function renderAiDrawer() {
               ]),
               h("button", {
                 class: "chip",
-                "data-action": "switch-live",
+                "data-action": "ai-view-product",
                 "data-slug": item.slug,
-              }, ["View →"]),
+                "data-shop-id": item.shopId || "",
+                "data-product-id": item.productId || "",
+                "data-product-name": item.name || "",
+              }, ["View item →"]),
             ])))
           : null,
         msg.report
@@ -3281,11 +3456,25 @@ function renderAiDrawer() {
         : null,
     ]),
     h("div", { class: "ai-drawer-foot" }, [
-      h("div", { class: "ai-prompts" }, quickPrompts.map((p) => h("button", {
-        class: "chip",
-        "data-action": "ai-prompt",
-        "data-key": p,
-      }, [p]))),
+      h("div", { class: "ai-prompts" }, [
+        ...quickPrompts.map((p) => h("button", {
+          class: "chip",
+          "data-action": "ai-prompt",
+          "data-key": p,
+        }, [p])),
+        state.aiMode === "customer"
+          ? h("label", { class: "chip ai-photo-btn", title: "Upload a photo (max 2 MB) to find matching products" }, [
+              h("span", {}, ["📷 Photo search"]),
+              h("input", {
+                type: "file",
+                accept: "image/*",
+                class: "visually-hidden",
+                "data-role": "ai-photo-search",
+                "aria-label": "Upload a product photo to search similar items",
+              }),
+            ])
+          : null,
+      ]),
       h("form", { id: "ai-form", class: "ai-form" }, [
         h("label", { for: "ai-input", class: "visually-hidden" }, ["Ask the AI Helper"]),
         h("input", {
@@ -3346,6 +3535,7 @@ function syncDetailsFormToDraft(shop) {
   const storyEl = form.querySelector("#shop-story");
   const pickupEl = form.querySelector("#shop-pickup");
   const feeEl = form.querySelector("#shop-fee");
+  const deliveryNoteEl = form.querySelector("#shop-delivery-note");
   if (titleEl && titleEl.value.trim()) {
     const nextTitle = titleEl.value.trim();
     if (nextTitle !== shop.design.title) {
@@ -3356,6 +3546,7 @@ function syncDetailsFormToDraft(shop) {
   }
   if (storyEl) shop.design.story = storyEl.value.trim();
   if (pickupEl && pickupEl.value.trim()) shop.design.pickup = pickupEl.value.trim();
+  if (deliveryNoteEl && deliveryNoteEl.value.trim()) shop.design.deliveryNote = deliveryNoteEl.value.trim();
   if (feeEl) {
     const cents = centsFromPrice(feeEl.value);
     if (cents !== null) shop.design.deliveryFeeCents = cents;
@@ -3372,9 +3563,78 @@ function onChange(event) {
     render();
     return;
   }
+  if (input.dataset && input.dataset.role === "ai-photo-search") {
+    runAiPhotoSearch(input);
+    return;
+  }
   if (input.id === "photo") takePhoto(input, shop);
   if (input.id === "product-photo") takeProductPhoto(input);
   if (input.id === "qr-photo") takeQrPhoto(input, shop);
+}
+
+async function runAiPhotoSearch(input) {
+  const file = input.files && input.files[0];
+  input.value = "";
+  if (!file || !file.type.startsWith("image/")) {
+    say("Choose an image file for photo search.");
+    return;
+  }
+  if (file.size > 2000000) {
+    say("Choose a photo under 2 MB.");
+    return;
+  }
+  const epoch = state.sessionEpoch;
+  const keywords = extractPhotoSearchKeywords(file.name);
+  const detectedTags = keywords.length ? keywords : ["handmade"];
+  state.aiMode = "customer";
+  state.aiMessages.push({ role: "user", reply: `📷 Photo search: ${file.name}` });
+  state.aiBusy = true;
+  render();
+
+  const runner = buildStudioAiRunner();
+  const baseActor = toContractActor(state.session);
+  const customerActor = { role: "customer", userId: baseActor.userId || "guest", shopId: null };
+  try {
+    const res = runner.visualSearch(customerActor, { detectedTags });
+    if (epoch !== state.sessionEpoch) return;
+    const cards = (res.matches || []).slice(0, 6);
+    state.aiMessages.push({
+      role: "assistant",
+      reply: cards.length
+        ? `Found ${cards.length} matching item${cards.length === 1 ? "" : "s"} from your photo keywords (${detectedTags.join(", ")}).`
+        : "No exact match found from photo keywords in published shops. Try describing the item or color in text.",
+      cards,
+      toolsUsed: ["visualSearch"],
+      source: "local",
+    });
+  } catch {
+    if (epoch !== state.sessionEpoch) return;
+    state.aiMessages.push({
+      role: "assistant",
+      reply: "Photo search couldn't match that image right now. Try typing a keyword like \"ceramic mug\" or \"linen\".",
+      cards: [],
+      toolsUsed: [],
+      source: "local",
+    });
+  } finally {
+    if (epoch === state.sessionEpoch) {
+      state.aiBusy = false;
+      render();
+    }
+  }
+}
+
+function syncSetupFormToDraft(shop) {
+  const form = document.querySelector("#setup-form");
+  if (!form || !shop) return;
+  const slugInput = form.querySelector("#shop-slug");
+  const noteInput = form.querySelector("#pay-note");
+  const methodInputs = [...form.querySelectorAll("input[name='pay-method']")];
+  if (slugInput && slugInput.value.trim()) shop.slug = uniqueSlug(slugInput.value, shop.id);
+  if (noteInput && noteInput.value.trim()) shop.design.payCodeNote = noteInput.value.trim();
+  if (methodInputs.length) {
+    shop.design.paymentMethods = methodInputs.filter((el) => el.checked).map((el) => el.value);
+  }
 }
 
 function takeQrPhoto(input, shop) {
@@ -3388,12 +3648,24 @@ function takeQrPhoto(input, shop) {
     if (error) error.textContent = "Choose an image under 2 MB.";
     return;
   }
-  if ((shop.design.qrPhotoUrl || "").startsWith("blob:")) URL.revokeObjectURL(shop.design.qrPhotoUrl);
-  shop.design.qrPhotoUrl = URL.createObjectURL(file);
-  shop.hasCustomContent = true;
-  shop.lastSaved = "QR image updated";
-  say("Custom seller QR uploaded.");
-  render();
+  if (error) error.textContent = "";
+  const epoch = state.sessionEpoch;
+  const targetShopId = shop.id;
+  syncSetupFormToDraft(shop);
+  state.uploadingMedia = true;
+  fileToDurableImageDataUrl(file, 640).then((dataUrl) => {
+    if (epoch !== state.sessionEpoch || !state.shops[targetShopId]) return;
+    const targetShop = state.shops[targetShopId];
+    targetShop.design.qrPhotoUrl = dataUrl;
+    targetShop.hasCustomContent = true;
+    targetShop.lastSaved = "QR image updated";
+    say("Custom seller QR uploaded.");
+    render();
+  }).catch(() => {
+    if (epoch === state.sessionEpoch && error) error.textContent = "Invalid or unreadable image file.";
+  }).finally(() => {
+    if (epoch === state.sessionEpoch) state.uploadingMedia = false;
+  });
 }
 
 function takeProductPhoto(input) {
@@ -3407,10 +3679,19 @@ function takeProductPhoto(input) {
     if (error) error.textContent = "Choose an image under 2 MB.";
     return;
   }
-  if (state.pendingProductPhoto.startsWith("blob:")) URL.revokeObjectURL(state.pendingProductPhoto);
-  state.pendingProductPhoto = URL.createObjectURL(file);
   if (error) error.textContent = "";
-  render();
+  const epoch = state.sessionEpoch;
+  const activeShopId = state.active;
+  state.uploadingMedia = true;
+  fileToDurableImageDataUrl(file, 720).then((dataUrl) => {
+    if (epoch !== state.sessionEpoch || state.active !== activeShopId) return;
+    state.pendingProductPhoto = dataUrl;
+    render();
+  }).catch(() => {
+    if (epoch === state.sessionEpoch && error) error.textContent = "Invalid or unreadable image file.";
+  }).finally(() => {
+    if (epoch === state.sessionEpoch) state.uploadingMedia = false;
+  });
 }
 
 function takePhoto(input, shop) {
@@ -3424,12 +3705,24 @@ function takePhoto(input, shop) {
     if (error) error.textContent = "Choose an image under 2 MB.";
     return;
   }
-  if (shop.photoUrl.startsWith("blob:")) URL.revokeObjectURL(shop.photoUrl);
-  shop.photoUrl = URL.createObjectURL(file);
-  shop.hasCustomContent = true;
-  shop.lastSaved = "Draft updated";
-  say("Hero photo updated.");
-  render();
+  if (error) error.textContent = "";
+  const epoch = state.sessionEpoch;
+  const targetShopId = shop.id;
+  syncDetailsFormToDraft(shop);
+  state.uploadingMedia = true;
+  fileToDurableImageDataUrl(file, 900).then((dataUrl) => {
+    if (epoch !== state.sessionEpoch || !state.shops[targetShopId]) return;
+    const targetShop = state.shops[targetShopId];
+    targetShop.photoUrl = dataUrl;
+    targetShop.hasCustomContent = true;
+    targetShop.lastSaved = "Draft updated";
+    say("Hero photo updated.");
+    render();
+  }).catch(() => {
+    if (epoch === state.sessionEpoch && error) error.textContent = "Invalid or unreadable image file.";
+  }).finally(() => {
+    if (epoch === state.sessionEpoch) state.uploadingMedia = false;
+  });
 }
 
 const SKIN_TO_SEED_KEY = Object.freeze({
@@ -3650,12 +3943,12 @@ function onAction(event) {
 
   if (action === "copy-shop-url") {
     const shop = current();
-    const url = `${window.location.origin}${window.location.pathname}#/shop/${shop.slug}`;
+    const url = publicShopUrl(shop.slug);
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(url).catch(() => {});
     }
     state.copiedUrl = true;
-    say(`Copied link for /${shop.slug}.`);
+    say(`Copied live customer link: ${url}`);
     render();
     setTimeout(() => {
       state.copiedUrl = false;
@@ -3951,11 +4244,11 @@ function onAction(event) {
 
   if (action === "copy-customer-link") {
     const slug = button.dataset.slug || current().slug;
-    const url = `${window.location.origin}${window.location.pathname}#/shop/${encodeURIComponent(slug)}`;
+    const url = publicShopUrl(slug);
     if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
       navigator.clipboard.writeText(url).then(() => {
         state.copiedUrl = true;
-        say(`Copied customer link for mainsite.com/${slug}.`);
+        say(`Copied customer link: ${url}`);
         render();
         setTimeout(() => {
           state.copiedUrl = false;
@@ -4028,23 +4321,55 @@ function onAction(event) {
   }
 
   if (action === "publish-shop") {
-    const slugInput = document.querySelector("#shop-slug");
-    const noteInput = document.querySelector("#pay-note");
+    if (state.uploadingMedia) {
+      say("Finishing image upload — click Publish again in a moment.");
+      return;
+    }
     const shop = current();
-    if (slugInput) shop.slug = uniqueSlug(slugInput.value, shop.id);
-    if (noteInput && noteInput.value.trim()) shop.design.payCodeNote = noteInput.value.trim();
-    const checked = [...document.querySelectorAll("input[name='pay-method']:checked")].map((el) => el.value);
-    if (checked.length) shop.design.paymentMethods = checked;
+    syncSetupFormToDraft(shop);
+    const readiness = evaluatePublishReadiness(shop);
+    if (!readiness.ready) {
+      state.publishError = `Cannot publish yet: ${readiness.missing.map((m) => m.label).join("; ")}.`;
+      say(state.publishError);
+      render();
+      return;
+    }
+    state.publishError = "";
     shop.status = "published";
     shop.lastSaved = "Published live";
     shop.published = snapshotPublished(shop);
+    if (!persistState()) {
+      say(state.storageWarning);
+      render();
+      return;
+    }
     state.previewShop = null;
     resetShopBrowseFilters();
     state.liveSlug = shop.slug;
     state.view = "live-shop";
     syncHash();
-    say(`Published at mainsite.com/${shop.slug}`);
+    say(`Published at ${publicShopUrl(shop.slug)}`);
     render();
+    return;
+  }
+
+  if (action === "ai-view-product") {
+    const slug = button.dataset.slug || "";
+    const shopId = button.dataset.shopId || "";
+    const productId = button.dataset.productId || "";
+    const productName = button.dataset.productName || "";
+    state.previewShop = null;
+    state.aiOpen = false;
+    state.tplTab = "storefront";
+    resetShopBrowseFilters();
+    state.liveSlug = slug;
+    state.view = "live-shop";
+    if (productName) state.shopQuery = productName;
+    syncHash();
+    render();
+    if (typeof window !== "undefined" && typeof window.openProductDetail === "function" && shopId && productId) {
+      window.openProductDetail(shopId, productId);
+    }
     return;
   }
 
@@ -4284,6 +4609,10 @@ function saveDetails(form) {
   shop.design.story = form.querySelector("#shop-story").value.trim();
   shop.design.pickup = form.querySelector("#shop-pickup").value.trim() || shop.design.pickup;
   shop.design.deliveryFeeCents = feeCents;
+  const deliveryNoteEl = form.querySelector("#shop-delivery-note");
+  if (deliveryNoteEl && deliveryNoteEl.value.trim()) {
+    shop.design.deliveryNote = deliveryNoteEl.value.trim();
+  }
   shop.hasCustomContent = true;
   shop.lastSaved = "Draft saved just now";
   state.view = "products";
@@ -4364,7 +4693,14 @@ function addShop(form) {
   const niche = /\b(mug|cup|clay|pottery)\b/i.test(name) ? "mugs" : /\b(fruit|farm|berry|organic|nature|hike)\b/i.test(name) ? "fruits" : "clothing";
   const targetSkin = (CATALOG_SEEDS[niche] || CATALOG_SEEDS.clothing).skin || "muji";
   const smartFrame = pickSmartStartingFrame(targetSkin, Object.values(state.shops));
-  const created = shopSeedFromNiche(id, niche, smartFrame === "rail-shelf" || smartFrame.startsWith("editorial") ? "field" : "bloom", smartFrame, "draft");
+  const created = shopSeedFromNiche(
+    id,
+    niche,
+    smartFrame === "rail-shelf" || smartFrame.startsWith("editorial") ? "field" : "bloom",
+    smartFrame,
+    "draft",
+    { includeDemoActivity: false, startEmptyProducts: true },
+  );
   created.name = name;
   created.slug = uniqueSlug(name, id);
   created.design.title = name;

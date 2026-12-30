@@ -1,5 +1,18 @@
 import assert from "node:assert/strict";
-import { THEMES, BUILTIN_PAGES, suggestTheme, slugifyShop, centsFromPrice, stockQty, sumCents, filterAndSortProducts } from "./studio.js";
+import {
+  THEMES,
+  BUILTIN_PAGES,
+  suggestTheme,
+  slugifyShop,
+  centsFromPrice,
+  stockQty,
+  sumCents,
+  filterAndSortProducts,
+  toContractActor,
+  publicShopUrl,
+  evaluatePublishReadiness,
+  extractPhotoSearchKeywords,
+} from "./studio.js";
 import {
   FRAME_RECIPES,
   THEME_SKINS_META,
@@ -376,4 +389,39 @@ assert.deepEqual(
   ["p5"],
 );
 
-console.log("shop-studio checks passed (helpers + 17 themes + 16 frames + 2-shop contract + AI capabilities + free AI assistant + phase-1 auth + p5 orders-qr + p6 reports + storefront category/filter/sort)");
+/* 10. P1/P2/AI Launch Readiness, Role Normalization, Real URLs & Photo Search */
+assert.deepEqual(toContractActor({ id: "acc-owner1", role: "owner", shopId: "seller1" }), {
+  role: "seller",
+  userId: "acc-owner1",
+  shopId: "seller1",
+});
+assert.deepEqual(toContractActor({ id: "acc-ngo", role: "ngo", shopId: null }), {
+  role: "ngo_admin",
+  userId: "acc-ngo",
+  shopId: null,
+});
+assert.deepEqual(toContractActor(null), { role: "customer", userId: "guest", shopId: null });
+assert.equal(publicShopUrl("mudandcharm"), "#/shop/mudandcharm");
+
+const blockedShop = {
+  name: "New Shop",
+  slug: "newshop",
+  products: [{ id: "x1", name: "Out Item", cents: 1000, qty: 0 }],
+  design: { title: "New Shop", pickup: "", deliveryNote: "", paymentMethods: [] },
+};
+const blockedCheck = evaluatePublishReadiness(blockedShop);
+assert.equal(blockedCheck.ready, false);
+assert.equal(blockedCheck.missing.length, 3);
+
+const readyShop = {
+  name: "Clay Bench",
+  slug: "claybench",
+  products: [{ id: "x2", name: "Cup", cents: 12000, qty: 3 }],
+  design: { title: "Clay Bench", pickup: "Sat 11-18", deliveryNote: "2-day courier", paymentMethods: ["PayMe"], qrPhotoUrl: "data:image/png;base64,AA==" },
+};
+assert.equal(evaluatePublishReadiness(readyShop).ready, true);
+assert.deepEqual(extractPhotoSearchKeywords("IMG_2026_handmade_ceramic_mug.jpg"), ["handmade", "ceramic", "mug"]);
+const visualRes = aiTools.visualSearch(buyer1, { detectedTags: ["blue", "canvas"] });
+assert.equal(visualRes.matches.length >= 1, true);
+
+console.log("shop-studio checks passed (helpers + 17 themes + 16 frames + 2-shop contract + AI capabilities + free AI assistant + phase-1 auth + p5 orders-qr + p6 reports + storefront category/filter/sort + p1/p2/ai readiness)");
