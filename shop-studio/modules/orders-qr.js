@@ -55,6 +55,9 @@ export function createOrdersQrService({
     } = {}
   ) {
     const actorId = requireActorId(actor);
+    if (actor.role !== ROLES.CUSTOMER) {
+      throw Object.assign(new Error("403 Forbidden: customer only"), { code: 403 });
+    }
 
     if (!shopId || !productId) {
       throw Object.assign(new Error("Missing shopId or productId"), { code: 400 });
@@ -234,6 +237,28 @@ export function createOrdersQrService({
     ]);
     if (!allowed.has(nextStatus)) {
       throw Object.assign(new Error("Invalid status transition"), { code: 400 });
+    }
+
+    // Strict state machine: unconfirmed orders cannot jump to ready_or_delivering/completed
+    // (which would bypass confirmPayment and inflate P6 earnings), and terminal states cannot change.
+    const validNextByStatus = {
+      [ORDER_STATUSES.UNPAID]: new Set([ORDER_STATUSES.CANCELLED]),
+      [ORDER_STATUSES.RECEIPT_UPLOADED]: new Set([ORDER_STATUSES.DISPUTED, ORDER_STATUSES.CANCELLED]),
+      [ORDER_STATUSES.SELLER_CONFIRMED]: new Set([
+        ORDER_STATUSES.READY_OR_DELIVERING,
+        ORDER_STATUSES.COMPLETED,
+        ORDER_STATUSES.DISPUTED,
+      ]),
+      [ORDER_STATUSES.READY_OR_DELIVERING]: new Set([ORDER_STATUSES.COMPLETED, ORDER_STATUSES.DISPUTED]),
+      [ORDER_STATUSES.DISPUTED]: new Set([ORDER_STATUSES.CANCELLED]),
+      [ORDER_STATUSES.COMPLETED]: new Set(),
+      [ORDER_STATUSES.CANCELLED]: new Set(),
+    };
+    const validNext = validNextByStatus[order.status] || new Set();
+    if (!validNext.has(nextStatus)) {
+      throw Object.assign(new Error(`Invalid transition from ${order.status} to ${nextStatus}`), {
+        code: 409,
+      });
     }
 
     const wasUnconfirmed =
