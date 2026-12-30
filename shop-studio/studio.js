@@ -493,6 +493,7 @@ const state = {
   showcaseNiche: "clothing",
   tplTab: "storefront",
   railCat: 0,
+  storeCat: "",
   inspectKey: "",
   active: "seller1",
   liveSlug: "",
@@ -735,6 +736,34 @@ function categoriesFor(shop) {
   return seen.length ? seen : ["Featured", "New Arrivals"];
 }
 
+function productCategory(product) {
+  return String(product?.category || "Featured").trim() || "Featured";
+}
+
+function storefrontProducts(shop) {
+  const products = shop?.products || [];
+  if (!state.storeCat) return products;
+  return products.filter((product) => productCategory(product) === state.storeCat);
+}
+
+function resetStoreCat() {
+  state.storeCat = "";
+  state.railCat = 0;
+}
+
+function categoryFilterButtons(shop, pillClass = "cat-tag") {
+  const cats = categoriesFor(shop);
+  const makeBtn = (label, cat, idx) => h("button", {
+    class: pillClass,
+    "data-action": "store-cat",
+    "data-cat": cat,
+    "data-idx": String(idx),
+    "aria-pressed": String((state.storeCat || "") === cat),
+    "aria-current": (state.storeCat || "") === cat ? "true" : false,
+  }, [label]);
+  return [makeBtn("All", "", 0), ...cats.map((cat, idx) => makeBtn(cat, cat, idx + 1))];
+}
+
 function defaultPhotoFor(shop) {
   const seed = CATALOG_SEEDS[shop.niche] || CATALOG_SEEDS.clothing;
   return seed.products[shop.products.length % seed.products.length].photo;
@@ -772,7 +801,7 @@ function tplSubnav(shop, activeTab, interactive) {
    ========================================================= */
 function tplShowroomRail(shop, interactive) {
   const cats = categoriesFor(shop);
-  const activeIndex = Math.min(state.railCat, cats.length - 1);
+  const products = interactive ? storefrontProducts(shop) : (shop.products || []);
   const title = shop.design.title || shop.name;
   const story = shop.design.story;
 
@@ -805,13 +834,13 @@ function tplShowroomRail(shop, interactive) {
         tabindex: interactive ? "0" : "-1",
         role: "group",
         "aria-label": "Storefront products — scroll horizontally",
-      }, shop.products.length
-        ? shop.products.map((product, idx) => h("article", {
+      }, products.length
+        ? products.map((product, idx) => h("article", {
             class: "rail-item",
             role: "group",
             "aria-roledescription": "slide",
-            "aria-label": `${idx + 1} of ${shop.products.length}: ${product.name}`,
-            "data-cat": product.category || cats[0],
+            "aria-label": `${idx + 1} of ${products.length}: ${product.name}`,
+            "data-cat": productCategory(product),
           }, [
             h("div", { class: "photo-frame ratio-4-5" }, [
               h("img", {
@@ -834,20 +863,12 @@ function tplShowroomRail(shop, interactive) {
               sellByBadge(product),
             ]),
           ]))
-        : [h("p", { class: "tpl-empty" }, ["Add products to populate your horizontal rail."])]),
+        : [h("p", { class: "tpl-empty" }, [state.storeCat ? `No products in ${state.storeCat}.` : "Add products to populate your horizontal rail."])]),
       h("p", { class: "visually-hidden rail-live", role: "status", "aria-live": "polite" }, [""]),
       h("div", { class: "rail-dock-wrap" }, [
-        h("nav", { class: "rail-dock", "aria-label": "Jump to category" }, cats.map((cat, idx) =>
-          interactive
-            ? h("button", {
-                class: "dock-pill",
-                "aria-current": idx === activeIndex ? "true" : false,
-                "data-action": "rail-cat",
-                "data-cat": cat,
-                "data-idx": String(idx),
-              }, [cat])
-            : h("span", { class: `dock-pill ${idx === 0 ? "is-on" : ""}` }, [cat]),
-        )),
+        h("nav", { class: "rail-dock", "aria-label": "Filter products by category" }, interactive
+          ? categoryFilterButtons(shop, "dock-pill")
+          : cats.map((cat, idx) => h("span", { class: `dock-pill ${idx === 0 ? "is-on" : ""}` }, [cat]))),
       ]),
     ]),
   ]);
@@ -888,10 +909,10 @@ function tplSavorBody(shop, opts = {}) {
     h("div", { class: "savor-catalog" }, [
       h("div", { class: "local-catalog-head" }, [
         h("h4", {}, [`Featured from ${title}`]),
-        h("div", { class: "local-links" }, categoriesFor(shop).map((cat) => h("span", { class: "cat-tag" }, [cat]))),
+        h("div", { class: "local-links" }, categoryFilterButtons(shop)),
       ]),
-      shop.products.length
-        ? h("ul", { class: `savor-grid ${mirrored ? "is-two-col" : ""}` }, shop.products.map((product) => h("li", { class: "savor-card" }, [
+      storefrontProducts(shop).length
+        ? h("ul", { class: `savor-grid ${mirrored ? "is-two-col" : ""}` }, storefrontProducts(shop).map((product) => h("li", { class: "savor-card" }, [
             h("div", { class: "photo-frame ratio-4-3" }, [
               h("img", {
                 src: product.photo || shop.preset,
@@ -917,7 +938,7 @@ function tplSavorBody(shop, opts = {}) {
               ]),
             ]),
           ])))
-        : h("p", { class: "tpl-empty" }, ["No products uploaded yet."]),
+        : h("p", { class: "tpl-empty" }, [state.storeCat ? `No products in ${state.storeCat}.` : "No products uploaded yet."]),
     ]),
   ]);
 }
@@ -964,9 +985,9 @@ function tplEditorialBody(shop, opts = {}) {
     h("div", { class: "savor-catalog" }, [
       h("div", { class: "local-catalog-head" }, [
         h("h4", {}, ["Curated Editions"]),
-        h("div", { class: "local-links" }, categoriesFor(shop).map((cat) => h("span", { class: "cat-tag" }, [cat]))),
+        h("div", { class: "local-links" }, categoryFilterButtons(shop)),
       ]),
-      h("ul", { class: `savor-grid ${storyCard ? "is-two-col" : ""}` }, shop.products.map((product) => h("li", { class: "savor-card" }, [
+      h("ul", { class: `savor-grid ${storyCard ? "is-two-col" : ""}` }, storefrontProducts(shop).map((product) => h("li", { class: "savor-card" }, [
         h("div", { class: "photo-frame ratio-4-3" }, [
           h("img", { src: product.photo || shop.preset, alt: product.name, loading: "lazy" }),
           h("span", { class: `photo-badge num ${product.qty <= 2 ? "is-low" : ""}` }, [
@@ -1013,13 +1034,10 @@ function tplCatalogBody(shop) {
           story ? h("p", { class: "about-story-text" }, [story]) : null,
         ]),
       ]),
-      h("div", { class: "local-links" }, [
-        h("span", { class: "local-shop-btn" }, ["All Items"]),
-        ...categoriesFor(shop).map((cat) => h("span", { class: "cat-tag" }, [cat])),
-      ]),
+      h("div", { class: "local-links" }, categoryFilterButtons(shop)),
     ]),
     h("div", { class: "catalog-grid-wrap" }, [
-      h("ul", { class: "catalog-grid-4" }, shop.products.map((product) => h("li", { class: "savor-card" }, [
+      h("ul", { class: "catalog-grid-4" }, storefrontProducts(shop).map((product) => h("li", { class: "savor-card" }, [
         h("div", { class: "photo-frame ratio-4-3" }, [
           h("img", { src: product.photo || shop.preset, alt: product.name, loading: "lazy" }),
           h("span", { class: `photo-badge num ${product.qty <= 2 ? "is-low" : ""}` }, [
@@ -1076,7 +1094,7 @@ function productCard(shop, product, ratioClass = "ratio-4-3") {
 function tplExtraFrameBody(shop, frameId) {
   const title = shop.design.title || shop.name;
   const story = (shop.design.story || "").trim();
-  const products = shop.products || [];
+  const products = storefrontProducts(shop);
 
   if (frameId === "hero-centered") {
     return h("div", { class: "tpl-body savor-theme" }, [
@@ -1209,7 +1227,7 @@ function tplExtraFrameBody(shop, frameId) {
           h("h3", { class: "catalog-title" }, [title]),
           story ? h("p", { class: "about-story-text" }, [story]) : null,
         ]),
-        h("div", { class: "local-links" }, categoriesFor(shop).map((cat) => h("span", { class: "cat-tag" }, [cat]))),
+        h("div", { class: "local-links" }, categoryFilterButtons(shop)),
       ]),
       h("div", { class: "rail-cover-wrap" }, [coverMedia(shop, title, "rail-cover-inner")]),
       h("div", { class: "savor-catalog" }, [
@@ -1226,7 +1244,7 @@ function tplExtraFrameBody(shop, frameId) {
       ]),
       h("div", { class: "strip-minimal-head" }, [
         h("h3", { class: "catalog-title" }, [title]),
-        h("div", { class: "local-links" }, categoriesFor(shop).map((cat) => h("span", { class: "cat-tag" }, [cat]))),
+        h("div", { class: "local-links" }, categoryFilterButtons(shop)),
       ]),
       h("div", { class: "savor-catalog" }, [
         h("ul", { class: "savor-grid is-two-col" }, products.map((p) => productCard(shop, p))),
@@ -1556,12 +1574,15 @@ function setRole(role) {
 function go(view) {
   if (state.role === "ngo" && view !== "shops" && view !== "live-shop") return;
   const leavingLiveShop = state.view === "live-shop" && view !== "live-shop";
+  const enteringLiveShop = state.view !== "live-shop" && view === "live-shop";
   state.view = view;
   if (view === "live-shop" && !state.liveSlug) state.liveSlug = current().slug;
   if (leavingLiveShop) {
     state.tplTab = "storefront";
     state.previewShop = null;
+    resetStoreCat();
   }
+  if (enteringLiveShop) resetStoreCat();
   syncHash();
   render();
 }
@@ -2972,6 +2993,7 @@ function bind() {
     if (window.location.hash.startsWith("#/shop/")) {
       state.previewShop = null;
       state.liveSlug = decodeURIComponent(window.location.hash.slice("#/shop/".length)).trim();
+      resetStoreCat();
       state.view = "live-shop";
       render();
     }
@@ -3589,7 +3611,7 @@ function onAction(event) {
     runScoped(tryout, () => {
       state.showcaseNiche = id;
       state.moodSkin = "";
-      state.railCat = 0;
+      resetStoreCat();
       render();
     });
     return;
@@ -3610,6 +3632,7 @@ function onAction(event) {
     syncDetailsFormToDraft(shop);
     applyFrameChoice(shop, id);
     shop.design.seenFrames = [...new Set([...(shop.design.seenFrames || []), id])];
+    resetStoreCat();
     shop.lastSaved = "Draft saved";
     say(`Frame changed to ${id}.`);
     render();
@@ -3715,25 +3738,10 @@ function onAction(event) {
     return;
   }
 
-  if (action === "rail-cat") {
-    const stage = button.closest(".rail-stage");
-    const track = stage && stage.querySelector(".rail-track");
-    const cat = button.dataset.cat;
+  if (action === "rail-cat" || action === "store-cat") {
+    state.storeCat = button.dataset.cat || "";
     state.railCat = Number(button.dataset.idx || "0");
-    if (stage) {
-      for (const p of stage.querySelectorAll(".dock-pill")) {
-        if (p === button) p.setAttribute("aria-current", "true");
-        else p.removeAttribute("aria-current");
-      }
-    }
-    if (track && cat) {
-      const target = [...track.querySelectorAll(".rail-item")].find((el) => el.dataset.cat === cat);
-      if (target) {
-        const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        const left = target.offsetLeft - (track.clientWidth - target.offsetWidth) / 2;
-        track.scrollTo({ left: Math.max(0, left), behavior: reduced ? "auto" : "smooth" });
-      }
-    }
+    render();
     return;
   }
 
@@ -3751,6 +3759,7 @@ function onAction(event) {
     if (preset) {
       state.inspectKey = preset.key;
       state.tplTab = "storefront";
+      resetStoreCat();
       syncDialog();
       wireRails(document.querySelector("#inspect-dialog"));
     }
@@ -3851,6 +3860,7 @@ function onAction(event) {
   if (action === "switch-live") {
     state.previewShop = null;
     state.liveSlug = button.dataset.slug || current().published?.slug || "";
+    resetStoreCat();
     state.view = "live-shop";
     syncHash();
     render();
