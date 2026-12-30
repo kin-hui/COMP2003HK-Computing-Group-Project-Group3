@@ -10,7 +10,7 @@ import {
 } from "./modules/frames.js";
 import { ROLES } from "../contracts/types-and-events.js";
 import { createAiToolRunner } from "../contracts/ai-capabilities.js";
-import { runHybridAssistant } from "./modules/ai-assistant.js";
+import { runHybridAssistant, parseSellerIntent, parseCustomerIntent } from "./modules/ai-assistant.js";
 import {
   DEMO_ACCOUNTS,
   findDemoAccount,
@@ -76,11 +76,11 @@ const CATALOG_SEEDS = {
     deliveryFeeCents: 2500,
     deliveryNote: "Tracked local courier within 48 hours",
     products: [
-      { id: "c-1", name: "Unbleached Linen Overshirt & Merino Set", category: "Apparel", cents: 24000, qty: 4, sellBy: "", photo: "./photos/japandi-cloth-linen.jpg", tags: ["apparel", "daily", "beige", "linen", "small-batch"] },
-      { id: "c-2", name: "Speckled Stoneware Mug & Creamer Pitcher", category: "Coffee & Mugs", cents: 14800, qty: 7, sellBy: "", photo: "./photos/japandi-mug-cup.jpg", tags: ["mugs", "handmade", "daily", "beige", "stoneware"] },
-      { id: "c-3", name: "Tailored Oatmeal Wool Blazer & Trousers", category: "Apparel", cents: 32000, qty: 2, sellBy: "", photo: "./photos/japandi-cloth-coat.jpg", tags: ["apparel", "beige", "wool", "small-batch"] },
-      { id: "c-4", name: "Ribbed Oat-Glaze Coffee Dripper & Carafe", category: "Coffee & Mugs", cents: 21500, qty: 5, sellBy: "", photo: "./photos/japandi-mug-pour.jpg", tags: ["mugs", "handmade", "daily", "beige", "ceramic"] },
-      { id: "c-5", name: "Tan Leather Slippers & Heavy Canvas Tote", category: "Home & Goods", cents: 16500, qty: 5, sellBy: "", photo: "./photos/japandi-cloth-tote.jpg", tags: ["carry", "daily", "brown", "leather", "canvas"] },
+      { id: "c-1", name: "Unbleached Linen Overshirt & Merino Set", category: "Apparel", cents: 24000, qty: 4, sellBy: "", photo: "./photos/japandi-cloth-linen.jpg", tags: ["apparel", "daily", "beige", "linen", "small-batch"], photoTags: ["apparel", "linen", "beige"] },
+      { id: "c-2", name: "Speckled Stoneware Mug & Creamer Pitcher", category: "Coffee & Mugs", cents: 14800, qty: 7, sellBy: "", photo: "./photos/japandi-mug-cup.jpg", tags: ["mugs", "handmade", "daily", "beige", "stoneware"], photoTags: ["mugs", "stoneware", "beige"] },
+      { id: "c-3", name: "Tailored Oatmeal Wool Blazer & Trousers", category: "Apparel", cents: 32000, qty: 2, sellBy: "", photo: "./photos/japandi-cloth-coat.jpg", tags: ["apparel", "beige", "wool", "small-batch"], photoTags: ["apparel", "wool", "beige"] },
+      { id: "c-4", name: "Ribbed Oat-Glaze Coffee Dripper & Carafe", category: "Coffee & Mugs", cents: 21500, qty: 5, sellBy: "", photo: "./photos/japandi-mug-pour.jpg", tags: ["mugs", "handmade", "daily", "beige", "ceramic"], photoTags: ["mugs", "ceramic", "beige"] },
+      { id: "c-5", name: "Tan Leather Slippers & Heavy Canvas Tote", category: "Home & Goods", cents: 16500, qty: 5, sellBy: "", photo: "./photos/japandi-cloth-tote.jpg", tags: ["carry", "daily", "brown", "leather", "canvas"], photoTags: ["carry", "leather", "canvas", "brown"] },
     ],
   },
   fruits: {
@@ -94,11 +94,11 @@ const CATALOG_SEEDS = {
     deliveryFeeCents: 3000,
     deliveryNote: "Chilled same-day van delivery across Kowloon & HK Island",
     products: [
-      { id: "f-1", name: "Waxed Sage Canvas Daypack & Steel Canteen", category: "Hiking & Outdoor", cents: 38000, qty: 5, sellBy: "", photo: "./photos/theme-nature-hike.jpg", tags: ["outdoor", "outdoor-trip", "green", "canvas", "steel"] },
-      { id: "f-2", name: "Sweet Basket Cherries & Strawberries Bowl", category: "Fresh Fruit", cents: 6800, qty: 14, sellBy: "2026-12-06", photo: "./photos/japandi-fruit-berries.jpg", tags: ["produce", "fresh", "vegetarian", "red", "local-farm"] },
-      { id: "f-3", name: "Leaf-On Valencia Oranges & Meyer Lemons", category: "Fresh Fruit", cents: 4800, qty: 18, sellBy: "2026-12-14", photo: "./photos/japandi-fruit-citrus.jpg", tags: ["produce", "fresh", "vegetarian", "yellow", "local-farm"] },
-      { id: "f-4", name: "Golden Conference Pears & Muscat Grapes", category: "Farm Produce", cents: 5800, qty: 9, sellBy: "2026-12-10", photo: "./photos/japandi-fruit-pears.jpg", tags: ["produce", "fresh", "vegetarian", "green", "local-farm"] },
-      { id: "f-5", name: "Orchard Figs, Apples & Morning Sourdough", category: "Farm Produce", cents: 6200, qty: 3, sellBy: "2026-12-05", photo: "./photos/japandi-fruit-figs.jpg", tags: ["produce", "bakery", "fresh", "seasonal", "local-farm"] },
+      { id: "f-1", name: "Waxed Sage Canvas Daypack & Steel Canteen", category: "Hiking & Outdoor", cents: 38000, qty: 5, sellBy: "", photo: "./photos/theme-nature-hike.jpg", tags: ["outdoor", "outdoor-trip", "green", "canvas", "steel"], photoTags: ["outdoor", "green", "canvas", "steel"] },
+      { id: "f-2", name: "Sweet Basket Cherries & Strawberries Bowl", category: "Fresh Fruit", cents: 6800, qty: 14, sellBy: "2026-12-06", photo: "./photos/japandi-fruit-berries.jpg", tags: ["produce", "fresh", "vegetarian", "red", "local-farm"], photoTags: ["produce", "fresh", "red"] },
+      { id: "f-3", name: "Leaf-On Valencia Oranges & Meyer Lemons", category: "Fresh Fruit", cents: 4800, qty: 18, sellBy: "2026-12-14", photo: "./photos/japandi-fruit-citrus.jpg", tags: ["produce", "fresh", "vegetarian", "yellow", "local-farm"], photoTags: ["produce", "fresh", "yellow"] },
+      { id: "f-4", name: "Golden Conference Pears & Muscat Grapes", category: "Farm Produce", cents: 5800, qty: 9, sellBy: "2026-12-10", photo: "./photos/japandi-fruit-pears.jpg", tags: ["produce", "fresh", "vegetarian", "green", "local-farm"], photoTags: ["produce", "fresh", "green"] },
+      { id: "f-5", name: "Orchard Figs, Apples & Morning Sourdough", category: "Farm Produce", cents: 6200, qty: 3, sellBy: "2026-12-05", photo: "./photos/japandi-fruit-figs.jpg", tags: ["produce", "bakery", "fresh", "seasonal", "local-farm"], photoTags: ["produce", "bakery", "fresh", "brown"] },
     ],
   },
   mugs: {
@@ -112,10 +112,10 @@ const CATALOG_SEEDS = {
     deliveryFeeCents: 2800,
     deliveryNote: "Padded eco-box courier delivery within 2–3 days",
     products: [
-      { id: "m-1", name: "Speckled Stoneware Mug & Creamer Pitcher", category: "Daily Mugs", cents: 14800, qty: 7, sellBy: "", photo: "./photos/japandi-mug-cup.jpg", tags: ["mugs", "handmade", "daily", "beige", "stoneware"] },
-      { id: "m-2", name: "Sand-Glazed Clay Teapot & Espresso Pair", category: "Teaware", cents: 26000, qty: 2, sellBy: "", photo: "./photos/japandi-mug-teapot.jpg", tags: ["mugs", "handmade", "gift", "beige", "ceramic"] },
-      { id: "m-3", name: "Ribbed Oat-Glaze Coffee Dripper & Carafe", category: "Daily Mugs", cents: 21500, qty: 5, sellBy: "", photo: "./photos/japandi-mug-pour.jpg", tags: ["mugs", "handmade", "daily", "white", "ceramic"] },
-      { id: "m-4", name: "Charcoal Stoneware Matcha Bowl & Tumbler", category: "Studio Editions", cents: 19000, qty: 4, sellBy: "", photo: "./photos/japandi-mug-matcha.jpg", tags: ["mugs", "handmade", "black", "stoneware", "small-batch"] },
+      { id: "m-1", name: "Speckled Stoneware Mug & Creamer Pitcher", category: "Daily Mugs", cents: 14800, qty: 7, sellBy: "", photo: "./photos/japandi-mug-cup.jpg", tags: ["mugs", "handmade", "daily", "beige", "stoneware"], photoTags: ["mugs", "stoneware", "beige"] },
+      { id: "m-2", name: "Sand-Glazed Clay Teapot & Espresso Pair", category: "Teaware", cents: 26000, qty: 2, sellBy: "", photo: "./photos/japandi-mug-teapot.jpg", tags: ["mugs", "handmade", "gift", "beige", "ceramic"], photoTags: ["mugs", "ceramic", "clay", "beige"] },
+      { id: "m-3", name: "Ribbed Oat-Glaze Coffee Dripper & Carafe", category: "Daily Mugs", cents: 21500, qty: 5, sellBy: "", photo: "./photos/japandi-mug-pour.jpg", tags: ["mugs", "handmade", "daily", "white", "ceramic"], photoTags: ["mugs", "ceramic", "white"] },
+      { id: "m-4", name: "Charcoal Stoneware Matcha Bowl & Tumbler", category: "Studio Editions", cents: 19000, qty: 4, sellBy: "", photo: "./photos/japandi-mug-matcha.jpg", tags: ["mugs", "handmade", "black", "stoneware", "small-batch"], photoTags: ["mugs", "stoneware", "black"] },
     ],
   },
   mono: {
@@ -129,10 +129,10 @@ const CATALOG_SEEDS = {
     deliveryFeeCents: 2500,
     deliveryNote: "Express monochrome parcel within 24 hours",
     products: [
-      { id: "mn-1", name: "Structured Charcoal & Chalk Technical Jacket", category: "Outerwear", cents: 42000, qty: 3, sellBy: "", photo: "./photos/theme-mono-cool.jpg?v=30", tags: ["apparel", "daily", "black", "grey", "small-batch"] },
-      { id: "mn-2", name: "Brushed Steel Studio Flask & Concrete Tray", category: "Objects", cents: 19000, qty: 6, sellBy: "", photo: "./photos/theme-mono-gear.jpg", tags: ["handmade", "gift", "black", "steel"] },
-      { id: "mn-3", name: "Architectural Matte Shell Parka", category: "Outerwear", cents: 34000, qty: 2, sellBy: "", photo: "./photos/theme-mono-cool.jpg?v=30", tags: ["apparel", "grey", "black", "small-batch"] },
-      { id: "mn-4", name: "Heavyweight Charcoal Studio Tote & Flask", category: "Carry", cents: 16500, qty: 8, sellBy: "", photo: "./photos/theme-mono-gear.jpg", tags: ["carry", "daily", "black", "grey", "canvas"] },
+      { id: "mn-1", name: "Structured Charcoal & Chalk Technical Jacket", category: "Outerwear", cents: 42000, qty: 3, sellBy: "", photo: "./photos/theme-mono-cool.jpg?v=30", tags: ["apparel", "daily", "black", "grey", "small-batch"], photoTags: ["apparel", "black", "grey"] },
+      { id: "mn-2", name: "Brushed Steel Studio Flask & Concrete Tray", category: "Objects", cents: 19000, qty: 6, sellBy: "", photo: "./photos/theme-mono-gear.jpg", tags: ["handmade", "gift", "black", "steel"], photoTags: ["steel", "black", "grey"] },
+      { id: "mn-3", name: "Architectural Matte Shell Parka", category: "Outerwear", cents: 34000, qty: 2, sellBy: "", photo: "./photos/theme-mono-parka.jpg", tags: ["apparel", "grey", "black", "small-batch"], photoTags: ["apparel", "black", "grey"] },
+      { id: "mn-4", name: "Heavyweight Charcoal Studio Tote & Flask", category: "Carry", cents: 16500, qty: 8, sellBy: "", photo: "./photos/theme-mono-tote.jpg", tags: ["carry", "daily", "black", "grey", "canvas"], photoTags: ["carry", "canvas", "black", "grey"] },
     ],
   },
   holiday: {
@@ -146,10 +146,10 @@ const CATALOG_SEEDS = {
     deliveryFeeCents: 3500,
     deliveryNote: "Gift-wrapped scheduled holiday courier",
     products: [
-      { id: "h-1", name: "Hand-Wrapped Pine & Cranberry Gift Hamper", category: "Gift Boxes", cents: 28800, qty: 12, sellBy: "2026-12-25", photo: "./photos/theme-holiday-xmas.jpg" },
-      { id: "h-2", name: "Winter Stoneware Cocoa Mug Duo", category: "Festive Mugs", cents: 16800, qty: 9, sellBy: "", photo: "./photos/japandi-mug-cup.jpg" },
-      { id: "h-3", name: "Holiday Orchard Figs & Sourdough Box", category: "Seasonal Food", cents: 12800, qty: 5, sellBy: "2026-12-24", photo: "./photos/japandi-fruit-figs.jpg" },
-      { id: "h-4", name: "Cozy Ribbed Merino Gift Cardigan", category: "Winter Knits", cents: 24500, qty: 2, sellBy: "", photo: "./photos/japandi-cloth-knit.jpg" },
+      { id: "h-1", name: "Hand-Wrapped Pine & Cranberry Gift Hamper", category: "Gift Boxes", cents: 28800, qty: 12, sellBy: "2026-12-25", photo: "./photos/theme-holiday-xmas.jpg", tags: ["gift", "christmas", "seasonal", "red", "green"], photoTags: ["christmas", "gift", "red", "green"] },
+      { id: "h-2", name: "Winter Stoneware Cocoa Mug Duo", category: "Festive Mugs", cents: 16800, qty: 9, sellBy: "", photo: "./photos/theme-holiday-cocoa.jpg", tags: ["mugs", "ceramic", "stoneware", "christmas", "gift", "green"], photoTags: ["mugs", "ceramic", "green", "christmas"] },
+      { id: "h-3", name: "Holiday Gingerbread, Figs & Sourdough Box", category: "Seasonal Food", cents: 12800, qty: 5, sellBy: "2026-12-24", photo: "./photos/theme-holiday-bakes.jpg", tags: ["bakery", "christmas", "fresh", "gift", "seasonal"], photoTags: ["bakery", "christmas", "gift", "brown"] },
+      { id: "h-4", name: "Cozy Ribbed Merino Gift Cardigan", category: "Winter Knits", cents: 24500, qty: 2, sellBy: "", photo: "./photos/theme-holiday-knit.jpg", tags: ["apparel", "wool", "christmas", "gift", "red"], photoTags: ["apparel", "wool", "red", "white"] },
     ],
   },
   water: {
@@ -163,10 +163,10 @@ const CATALOG_SEEDS = {
     deliveryFeeCents: 4000,
     deliveryNote: "Insulated ice-pack van delivery within 3 hours",
     products: [
-      { id: "w-1", name: "Morning Pier Sea Bream, Tiger Prawns & Oysters", category: "Fresh Catch", cents: 22800, qty: 8, sellBy: "2026-12-03", photo: "./photos/theme-water-ocean.jpg", tags: ["seafood", "fresh", "blue", "coastal"] },
-      { id: "w-2", name: "Waterproof Coastal Drybag & Cobalt Reef Fins", category: "Water Sports", cents: 31000, qty: 4, sellBy: "", photo: "./photos/theme-water-gear.jpg", tags: ["outdoor", "outdoor-trip", "blue", "coastal"] },
-      { id: "w-3", name: "Nautical Navy Pier Canvas Tote & Steel Flask", category: "Water Sports", cents: 18500, qty: 9, sellBy: "", photo: "./photos/theme-water-tote.jpg", tags: ["carry", "outdoor-trip", "blue", "canvas"] },
-      { id: "w-4", name: "Sai Kung Chilled Sashimi & Ice-Pack Box", category: "Fresh Catch", cents: 26800, qty: 6, sellBy: "2026-12-03", photo: "./photos/theme-water-ocean.jpg", tags: ["seafood", "fresh", "blue", "coastal"] },
+      { id: "w-1", name: "Morning Pier Sea Bream, Tiger Prawns & Oysters", category: "Fresh Catch", cents: 22800, qty: 8, sellBy: "2026-12-03", photo: "./photos/theme-water-ocean.jpg", tags: ["seafood", "fresh", "blue"], photoTags: ["seafood", "fresh", "blue"] },
+      { id: "w-2", name: "Waterproof Coastal Drybag & Cobalt Reef Fins", category: "Water Sports", cents: 31000, qty: 4, sellBy: "", photo: "./photos/theme-water-gear.jpg", tags: ["outdoor", "water-sports", "outdoor-trip", "blue"], photoTags: ["water-sports", "outdoor", "blue"] },
+      { id: "w-3", name: "Nautical Navy Pier Canvas Tote & Steel Flask", category: "Water Sports", cents: 18500, qty: 9, sellBy: "", photo: "./photos/theme-water-tote.jpg", tags: ["carry", "outdoor-trip", "blue", "canvas", "steel"], photoTags: ["carry", "canvas", "blue"] },
+      { id: "w-4", name: "Sai Kung Chilled Sashimi & Oyster Ice Box", category: "Fresh Catch", cents: 26800, qty: 6, sellBy: "2026-12-03", photo: "./photos/theme-water-sashimi.jpg", tags: ["seafood", "fresh", "blue"], photoTags: ["seafood", "fresh", "white"] },
     ],
   },
   cartoon: {
@@ -180,10 +180,10 @@ const CATALOG_SEEDS = {
     deliveryFeeCents: 2000,
     deliveryNote: "Flat-rate local mail or SF Locker within 48 hours",
     products: [
-      { id: "ct-1", name: "Bunny & Black Cat Vinyl Sticker Sheet Set", category: "Stickers", cents: 4500, qty: 32, sellBy: "", photo: "./photos/theme-cartoon-pop.jpg" },
-      { id: "ct-2", name: "Fluffy Penguin & Dino Plush Bag Charm", category: "Plush & Toys", cents: 9800, qty: 11, sellBy: "", photo: "./photos/theme-cartoon-pop.jpg" },
-      { id: "ct-3", name: "Illustrated Pastel Character Ceramic Mug", category: "Character Mugs", cents: 13800, qty: 2, sellBy: "", photo: "./photos/theme-cartoon-pop.jpg" },
-      { id: "ct-4", name: "Risograph Pop Art Postcard Pack (6 pcs)", category: "Art Prints", cents: 6800, qty: 19, sellBy: "", photo: "./photos/theme-cartoon-pop.jpg" },
+      { id: "ct-1", name: "Bunny & Black Cat Vinyl Sticker Sheet Set", category: "Stickers", cents: 4500, qty: 32, sellBy: "", photo: "./photos/theme-cartoon-pop.jpg", tags: ["stickers", "gift", "pastel", "paper", "small-batch"], photoTags: ["stickers", "pastel", "yellow"] },
+      { id: "ct-2", name: "Fluffy Penguin & Dino Plush Bag Charm", category: "Plush & Toys", cents: 9800, qty: 11, sellBy: "", photo: "./photos/theme-cartoon-plush.jpg", tags: ["handmade", "gift", "pastel", "yellow", "green"], photoTags: ["handmade", "pastel", "yellow"] },
+      { id: "ct-3", name: "Illustrated Pastel Character Ceramic Mug", category: "Character Mugs", cents: 13800, qty: 2, sellBy: "", photo: "./photos/theme-cartoon-mug.jpg", tags: ["mugs", "ceramic", "gift", "pastel", "blue"], photoTags: ["mugs", "ceramic", "blue", "yellow"] },
+      { id: "ct-4", name: "Risograph Pop Art Postcard Pack (6 pcs)", category: "Art Prints", cents: 6800, qty: 19, sellBy: "", photo: "./photos/theme-cartoon-prints.jpg", tags: ["stickers", "paper", "gift", "blue", "yellow"], photoTags: ["paper", "blue", "yellow", "pastel"] },
     ],
   },
   pet: {
@@ -197,10 +197,29 @@ const CATALOG_SEEDS = {
     deliveryFeeCents: 2500,
     deliveryNote: "Local pet-friendly courier within 48 hours",
     products: [
-      { id: "pt-1", name: "Hand-Woven Cotton Rope Cat & Shiba Bed", category: "Beds & Mats", cents: 26800, qty: 4, sellBy: "", photo: "./photos/theme-pet-paws.jpg" },
-      { id: "pt-2", name: "Speckled Sage & Blush Ceramic Pet Bowl", category: "Bowls", cents: 11800, qty: 12, sellBy: "", photo: "./photos/theme-pet-paws.jpg" },
-      { id: "pt-3", name: "Small-Batch Pumpkin & Oat Dog Biscuits Jar", category: "Treats", cents: 7800, qty: 15, sellBy: "2026-12-20", photo: "./photos/theme-pet-paws.jpg" },
-      { id: "pt-4", name: "Soft Braided Cotton Walk Leash (Brass Clip)", category: "Walk Gear", cents: 14500, qty: 2, sellBy: "", photo: "./photos/theme-pet-paws.jpg" },
+      { id: "pt-1", name: "Hand-Woven Cotton Rope Cat & Shiba Bed", category: "Beds & Mats", cents: 26800, qty: 4, sellBy: "", photo: "./photos/theme-pet-paws.jpg", tags: ["pet", "handmade", "cotton", "beige", "home"], photoTags: ["pet", "cotton", "beige"] },
+      { id: "pt-2", name: "Speckled Sage & Blush Ceramic Pet Bowl", category: "Bowls", cents: 11800, qty: 12, sellBy: "", photo: "./photos/theme-pet-bowl.jpg", tags: ["pet", "handmade", "ceramic", "green", "pastel"], photoTags: ["pet", "ceramic", "green", "pastel"] },
+      { id: "pt-3", name: "Small-Batch Pumpkin & Oat Dog Biscuits Jar", category: "Treats", cents: 7800, qty: 15, sellBy: "2026-12-20", photo: "./photos/theme-pet-treats.jpg", tags: ["pet", "bakery", "fresh", "small-batch", "brown"], photoTags: ["pet", "bakery", "brown"] },
+      { id: "pt-4", name: "Soft Braided Cotton Walk Leash (Brass Clip)", category: "Walk Gear", cents: 14500, qty: 2, sellBy: "", photo: "./photos/theme-pet-leash.jpg", tags: ["pet", "handmade", "cotton", "brass", "beige"], photoTags: ["pet", "cotton", "brass", "beige"] },
+    ],
+  },
+  handmade: {
+    name: "Mud & Charm Craft",
+    slug: "mudandcharm",
+    skin: "terracotta",
+    heroPhoto: "./photos/craft-handmade-amulet.jpg",
+    title: "Mud & Charm Craft",
+    story: "Small-batch Hong Kong craft bench making wheel-thrown mud stoneware mugs, hand-carved lucky amulets, pressed botanical earrings, hammered stacking rings, and beeswax candles.",
+    pickup: "Wed–Sun 12:00–19:00 · Sham Shui Po Craft Bench (Free Pickup)",
+    deliveryFeeCents: 2500,
+    deliveryNote: "Padded recycled craft box courier within 48 hours",
+    products: [
+      { id: "hc-1", name: "Hand-Carved Peachwood Lucky Amulet & Brass Bell", category: "Amulets & Charms", cents: 16800, qty: 8, sellBy: "", photo: "./photos/craft-handmade-amulet.jpg", tags: ["handmade", "amulet", "wood", "brass", "gift", "elder-made", "small-batch"], photoTags: ["amulet", "wood", "brass", "red", "beige"] },
+      { id: "hc-2", name: "Pressed Fern Botanical Resin Drop Earrings", category: "Handmade Jewelry", cents: 14500, qty: 6, sellBy: "", photo: "./photos/craft-handmade-earrings.jpg", tags: ["handmade", "earrings", "jewelry", "resin", "brass", "green", "gift", "small-batch"], photoTags: ["earrings", "jewelry", "green", "beige"] },
+      { id: "hc-3", name: "Hammered Sterling Silver & Brass Stacking Rings (Set of 3)", category: "Handmade Jewelry", cents: 24800, qty: 2, sellBy: "", photo: "./photos/craft-handmade-rings.jpg", tags: ["handmade", "rings", "jewelry", "silver", "brass", "gift", "small-batch"], photoTags: ["rings", "jewelry", "silver", "brass", "beige"] },
+      { id: "hc-4", name: "Hand-Thrown Raw Mud Stoneware Mug", category: "Mud Pottery", cents: 15800, qty: 9, sellBy: "", photo: "./photos/japandi-mug-cup.jpg", tags: ["handmade", "mugs", "clay", "ceramic", "stoneware", "daily", "beige", "small-batch"], photoTags: ["mugs", "clay", "stoneware", "beige"] },
+      { id: "hc-5", name: "Indigo Shibori Linen Pouch & Beeswax Stoneware Candle", category: "Home & Carry", cents: 19200, qty: 5, sellBy: "", photo: "./photos/craft-shibori-candle.jpg", tags: ["handmade", "candle", "carry", "home", "wax", "linen", "blue", "gift", "small-batch"], photoTags: ["candle", "carry", "blue", "stoneware"] },
+      { id: "hc-6", name: "Charcoal Mud Matcha Bowl & Incense Rest", category: "Mud Pottery", cents: 18500, qty: 3, sellBy: "", photo: "./photos/japandi-mug-matcha.jpg", tags: ["handmade", "mugs", "clay", "stoneware", "black", "home", "small-batch"], photoTags: ["mugs", "clay", "black"] },
     ],
   },
 };
@@ -256,8 +275,8 @@ const PRESET_GALLERY = [
     name: "Panoramic Editorial Showcase",
     tagline: "Edge-to-edge panoramic hero banner + overlaid headline + gallery row",
     coverPhoto: "./photos/theme-mono-cool.jpg?v=30",
-    secondaryPhoto: "./photos/theme-mono-gear.jpg",
-    mobilePhoto: "./photos/theme-mono-gear.jpg",
+    secondaryPhoto: "./photos/theme-mono-parka.jpg",
+    mobilePhoto: "./photos/theme-mono-tote.jpg",
     tags: ["Full-Bleed Hero Banner", "Overlaid Headline", "Shopify Prestige Style"],
     note: "Layout-first architecture: leads with one bold panoramic photograph spanning 100% width, followed by an airy collection row.",
     prompt: "Build a panoramic editorial magazine storefront with a full-bleed hero banner and minimalist product showcase.",
@@ -273,8 +292,8 @@ const PRESET_GALLERY = [
     name: "Instant Catalog & Ticker",
     tagline: "Top announcement ticker + category chips + immediate 4-column shop grid",
     coverPhoto: "./photos/theme-pet-paws.jpg",
-    secondaryPhoto: "./photos/theme-cartoon-pop.jpg",
-    mobilePhoto: "./photos/theme-pet-paws.jpg",
+    secondaryPhoto: "./photos/theme-pet-bowl.jpg",
+    mobilePhoto: "./photos/theme-pet-leash.jpg",
     tags: ["Top Announcement Bar", "Instant 4-Col Grid", "Shopify Tinker Style"],
     note: "Layout-first architecture: skips the tall banner so buyers see categories, prices, and quick-add products immediately above the fold.",
     prompt: "Create a fast quick-shop catalog store with a top announcement bar, category chips, and instant 4-column product grid.",
@@ -324,8 +343,8 @@ const PRESET_GALLERY = [
     name: "White, Grey & Black Studio",
     tagline: "Brushed steel, concrete grey & matte black for sleek everyday gear & objects",
     coverPhoto: "./photos/theme-mono-cool.jpg?v=30",
-    secondaryPhoto: "./photos/theme-mono-gear.jpg",
-    mobilePhoto: "./photos/theme-mono-gear.jpg",
+    secondaryPhoto: "./photos/theme-mono-parka.jpg",
+    mobilePhoto: "./photos/theme-mono-tote.jpg",
     tags: ["White / Concrete / Steel", "Panoramic Hero", "Architectural Cool"],
     note: "Sleek architectural minimalism in white, brushed silver, concrete grey, and matte black—uses the Full-Bleed Editorial layout.",
     prompt: "Create a cool monochrome white, grey, and black concept store for minimalist jackets, matte vessels, and studio carry goods.",
@@ -341,8 +360,8 @@ const PRESET_GALLERY = [
     name: "Christmas & Seasonal Gifts",
     tagline: "Modern pine green & cranberry for Christmas hampers, festive bakes & gift boxes",
     coverPhoto: "./photos/theme-holiday-xmas.jpg",
-    secondaryPhoto: "./photos/japandi-mug-cup.jpg",
-    mobilePhoto: "./photos/japandi-fruit-figs.jpg",
+    secondaryPhoto: "./photos/theme-holiday-cocoa.jpg",
+    mobilePhoto: "./photos/theme-holiday-bakes.jpg",
     tags: ["Christmas & Festivals", "Gift Hampers", "Scheduled Delivery"],
     note: "Refined 2026 Scandinavian festive styling with evergreen pine, cranberry accents, and panoramic gift-box showcase.",
     prompt: "Build a Christmas holiday gift box and seasonal hamper shop with pine-and-cranberry styling and scheduled courier delivery.",
@@ -375,8 +394,8 @@ const PRESET_GALLERY = [
     name: "Cartoon, Stickers & Indie Toys",
     tagline: "Cheerful ink-outlined pop cards for illustrated merch, plushies & gifts",
     coverPhoto: "./photos/theme-cartoon-pop.jpg",
-    secondaryPhoto: "./photos/theme-cartoon-pop.jpg",
-    mobilePhoto: "./photos/theme-cartoon-pop.jpg",
+    secondaryPhoto: "./photos/theme-cartoon-plush.jpg",
+    mobilePhoto: "./photos/theme-cartoon-mug.jpg",
     tags: ["Bold 2px Ink Outlines", "Stickers & Plushies", "Instant Pop Grid"],
     note: "Bright Korean/Japanese indie-illustrator energy with sunny yellow announcement ticker and crisp 2px ink-framed Quick-Shop grid.",
     prompt: "Build a fun cartoon-style shop selling cute illustrated stickers, plush keychains, character mugs, and art prints.",
@@ -392,8 +411,8 @@ const PRESET_GALLERY = [
     name: "Paws, Cats & Dogs Boutique",
     tagline: "Friendly biscuit & terracotta warmth for pet beds, bowls, leashes & treats",
     coverPhoto: "./photos/theme-pet-paws.jpg",
-    secondaryPhoto: "./photos/theme-pet-paws.jpg",
-    mobilePhoto: "./photos/theme-pet-paws.jpg",
+    secondaryPhoto: "./photos/theme-pet-bowl.jpg",
+    mobilePhoto: "./photos/theme-pet-treats.jpg",
     tags: ["Cats & Dogs", "Handmade Pet Beds", "Instant Browse Grid"],
     note: "Approachable neighbourhood pet-shop warmth using the Quick-Shop Grid so pet owners jump straight into beds, bowls, and treats.",
     prompt: "Launch a warm pet shop for cats and dogs with handmade woven beds, ceramic bowls, braided leashes, and baked treat jars.",
@@ -418,7 +437,16 @@ function createDefaultShops() {
   s2.design.title = "";
   s2.design.story = "";
 
-  return { seller1: s1, seller2: s2 };
+  const demoCraft = shopSeedFromNiche("demo-craft", "handmade", "bloom", "story-sidebar", "published");
+  demoCraft.onboarded = true;
+  demoCraft.ownerEmail = "demo@mudandcharm.hk";
+  demoCraft.sales = [
+    { ref: "NGO-2011", product: "Hand-Carved Peachwood Lucky Amulet & Brass Bell", qty: 2, cents: 16800, method: "PayMe", status: "seller_confirmed" },
+    { ref: "NGO-2012", product: "Pressed Fern Botanical Resin Drop Earrings", qty: 1, cents: 14500, method: "FPS", status: "seller_confirmed" },
+  ];
+  demoCraft.published = snapshotPublished(demoCraft);
+
+  return { seller1: s1, seller2: s2, "demo-craft": demoCraft };
 }
 
 const state = {
@@ -430,6 +458,7 @@ const state = {
   tplTab: "storefront",
   railCat: 0,
   inspectKey: "",
+  inspectOverride: null,
   active: "seller1",
   liveSlug: "",
   previewShop: null,
@@ -444,9 +473,18 @@ const state = {
   loginError: "",
   brief: "",
   suggestionKey: "",
+  briefAdvice: null,
   aiOpen: false,
   aiMode: "customer",
   aiBusy: false,
+  sessionEpoch: 0,
+  seededDemoCraft: true,
+  themeSearch: "",
+  moodSkin: "",
+  shopCategory: "",
+  shopQuery: "",
+  shopInStockOnly: false,
+  shopSort: "featured",
   aiMessages: [
     {
       role: "assistant",
@@ -461,11 +499,45 @@ const state = {
   shops: createDefaultShops(),
 };
 
+function defaultAiWelcome() {
+  return [
+    {
+      role: "assistant",
+      reply: "Hi! Switch between Customer Shopping (product suggestions across published shops) and Shop Owner Copilot (build your shop theme/layout/story draft or check stock & confirmed sales).",
+      cards: [],
+      draftPatch: null,
+      report: null,
+      toolsUsed: [],
+      source: "local",
+    },
+  ];
+}
+
+function resetShopBrowseFilters() {
+  state.shopCategory = "";
+  state.shopQuery = "";
+  state.shopInStockOnly = false;
+  state.shopSort = "featured";
+  state.railCat = 0;
+}
+
+function resetSessionTransientState() {
+  state.sessionEpoch += 1;
+  state.aiBusy = false;
+  state.aiMessages = defaultAiWelcome();
+  state.aiMode = state.role === "owner" ? "seller" : "customer";
+  state.brief = "";
+  state.suggestionKey = "";
+  state.briefAdvice = null;
+  resetShopBrowseFilters();
+}
+
 function persistState() {
   if (typeof window === "undefined") return;
   savePersistedStudio({
     session: state.session,
     shops: state.shops,
+    seededDemoCraft: state.seededDemoCraft,
   });
 }
 
@@ -474,6 +546,15 @@ function hydrateState() {
   if (!saved) return;
   if (saved.shops && typeof saved.shops === "object" && Object.keys(saved.shops).length) {
     state.shops = saved.shops;
+    // One-time migration for older saved states: add demo-craft once without restoring deleted shops later.
+    if (!saved.seededDemoCraft && !state.shops["demo-craft"]) {
+      const defaults = createDefaultShops();
+      const usedSlugs = new Set(Object.values(state.shops).map((s) => s.slug));
+      if (!usedSlugs.has(defaults["demo-craft"].slug)) {
+        state.shops["demo-craft"] = defaults["demo-craft"];
+      }
+    }
+    state.seededDemoCraft = true;
   }
   if (saved.session && saved.session.id) {
     const acc = findDemoAccount(saved.session.id);
@@ -494,6 +575,7 @@ function applyAccountSession(account, { keepView = false } = {}) {
   };
   state.role = account.role;
   state.loginError = "";
+  resetSessionTransientState();
   if (account.role === "owner" && account.shopId && state.shops[account.shopId]) {
     state.active = account.shopId;
     const shop = state.shops[account.shopId];
@@ -509,11 +591,32 @@ function signOutSession() {
   state.view = "login";
   state.previewShop = null;
   state.confirmRemove = "";
+  resetSessionTransientState();
   closeInspect();
   syncHash();
   persistState();
   say("Signed out.");
   render();
+}
+
+function buildSalesCounts(shop) {
+  const counts = {};
+  const products = shop.products || [];
+  for (const s of shop.sales || []) {
+    const qty = Number(s.qty || 1);
+    if (s.productId) {
+      counts[`id:${s.productId}`] = (counts[`id:${s.productId}`] || 0) + qty;
+    }
+    const nameKey = String(s.product || "").trim().toLowerCase();
+    if (nameKey) {
+      counts[`name:${nameKey}`] = (counts[`name:${nameKey}`] || 0) + qty;
+      const match = products.find((p) => String(p.name || "").trim().toLowerCase() === nameKey);
+      if (match && !s.productId) {
+        counts[`id:${match.id}`] = (counts[`id:${match.id}`] || 0) + qty;
+      }
+    }
+  }
+  return counts;
 }
 
 function snapshotPublished(shop) {
@@ -526,6 +629,7 @@ function snapshotPublished(shop) {
     status: "published",
     preset: shop.preset,
     photoUrl: shop.photoUrl,
+    salesCounts: buildSalesCounts(shop),
     design: { ...shop.design, seenFrames: [...(shop.design.seenFrames || [])], paymentMethods: [...(shop.design.paymentMethods || [])] },
     products: shop.products.map((p) => ({ ...p })),
   };
@@ -654,9 +758,14 @@ function qrGraphic(label) {
 
 function categoriesFor(shop) {
   const seen = [];
-  for (const item of shop.products) {
-    const cat = item.category || "Featured";
-    if (!seen.includes(cat)) seen.push(cat);
+  const seenLower = new Set();
+  for (const item of shop.products || []) {
+    const cat = String(item.category || "Featured").trim() || "Featured";
+    const key = cat.toLowerCase();
+    if (!seenLower.has(key)) {
+      seenLower.add(key);
+      seen.push(cat);
+    }
   }
   return seen.length ? seen : ["Featured", "New Arrivals"];
 }
@@ -697,14 +806,14 @@ function tplSubnav(shop, activeTab, interactive) {
    STOREFRONT ENGINE 1: EDITORIAL HORIZONTAL PHOTO RAIL (Layout-Facing / Apparel)
    ========================================================= */
 function tplShowroomRail(shop, interactive) {
-  const cats = categoriesFor(shop);
-  const activeIndex = Math.min(state.railCat, cats.length - 1);
+  const cats = shop._allCategories || categoriesFor(shop);
+  const activeCat = cats.find((c) => c.toLowerCase() === String(state.shopCategory || "").toLowerCase()) || "";
   const title = shop.design.title || shop.name;
   const story = shop.design.story;
 
   return h("div", { class: "tpl-body showroom-theme" }, [
     h("div", { class: "showroom-top" }, [
-      h("span", { class: "showroom-mark" }, [title]),
+      h("span", { class: "showroom-mark" }, ["Direct Neighbourhood Maker"]),
       h("div", { class: "showroom-actions" }, [
         h("span", { class: "showroom-pill-lite" }, ["Free Pickup"]),
         h("span", { class: "showroom-pill-lite" }, ["Zero Fee QR Pay"]),
@@ -720,14 +829,14 @@ function tplShowroomRail(shop, interactive) {
       "aria-roledescription": "carousel",
       "aria-label": `${title} lookbook rail`,
     }, [
-      interactive
+      interactive && shop.products.length > 1
         ? h("div", { class: "rail-arrows" }, [
             h("button", { class: "rail-arrow", "data-action": "rail-step", "data-dir": "-1", "aria-label": "Scroll left" }, ["‹"]),
             h("button", { class: "rail-arrow", "data-action": "rail-step", "data-dir": "1", "aria-label": "Scroll right" }, ["›"]),
           ])
         : null,
       h("div", {
-        class: "rail-track",
+        class: `rail-track ${shop.products.length === 1 ? "is-single" : ""}`,
         tabindex: interactive ? "0" : "-1",
         role: "group",
         "aria-label": "Storefront products — scroll horizontally",
@@ -748,7 +857,17 @@ function tplShowroomRail(shop, interactive) {
               h("span", { class: `photo-badge num ${product.qty <= 2 ? "is-low" : ""}` }, [
                 product.qty <= 2 ? `Only ${product.qty} left` : `${product.qty} in stock`,
               ]),
-              h("span", { class: "rollover-pill" }, ["Quick add +"]),
+              interactive
+                ? h("button", {
+                    class: "rollover-pill",
+                    disabled: product.qty <= 0,
+                    "data-action": product.qty > 0 ? "tpl-tab" : "",
+                    "data-id": "payment",
+                    "aria-label": product.qty > 0
+                      ? `View QR payment options for ${product.name}`
+                      : `${product.name} is sold out`,
+                  }, [product.qty > 0 ? "View QR payment →" : "Sold out"])
+                : h("span", { class: "rollover-pill" }, [product.qty > 0 ? "View QR payment →" : "Sold out"]),
             ]),
             h("div", { class: "rail-caption" }, [
               h("p", { class: "rail-name" }, [product.name]),
@@ -759,19 +878,32 @@ function tplShowroomRail(shop, interactive) {
             ]),
           ]))
         : [h("p", { class: "tpl-empty" }, ["Add products to populate your horizontal rail."])]),
-      h("p", { class: "visually-hidden rail-live", role: "status", "aria-live": "polite" }, [""]),
+      h("p", { class: "visually-hidden rail-live", role: "status", "aria-live": "polite" }, [
+        activeCat ? `Showing ${activeCat} (${shop.products.length})` : `Showing all items (${shop.products.length})`,
+      ]),
       h("div", { class: "rail-dock-wrap" }, [
-        h("nav", { class: "rail-dock", "aria-label": "Jump to category" }, cats.map((cat, idx) =>
+        h("nav", { class: "rail-dock", "aria-label": "Filter rail by category" }, [
           interactive
             ? h("button", {
                 class: "dock-pill",
-                "aria-current": idx === activeIndex ? "true" : false,
-                "data-action": "rail-cat",
-                "data-cat": cat,
-                "data-idx": String(idx),
-              }, [cat])
-            : h("span", { class: `dock-pill ${idx === 0 ? "is-on" : ""}` }, [cat]),
-        )),
+                "aria-current": activeCat === "" ? "true" : false,
+                "aria-pressed": String(activeCat === ""),
+                "data-action": "shop-cat",
+                "data-id": "",
+              }, ["All"])
+            : h("span", { class: `dock-pill ${activeCat === "" ? "is-on" : ""}` }, ["All"]),
+          ...cats.map((cat) =>
+            interactive
+              ? h("button", {
+                  class: "dock-pill",
+                  "aria-current": activeCat === cat ? "true" : false,
+                  "aria-pressed": String(activeCat === cat),
+                  "data-action": "shop-cat",
+                  "data-id": cat,
+                }, [cat])
+              : h("span", { class: `dock-pill ${activeCat === cat ? "is-on" : ""}` }, [cat]),
+          ),
+        ]),
       ]),
     ]),
   ]);
@@ -1270,18 +1402,187 @@ function tplPaymentBody(shop) {
   ]);
 }
 
+export function filterAndSortProducts(
+  products = [],
+  { category = "", query = "", inStockOnly = false, sort = "featured", sales = [], salesCounts = null } = {},
+) {
+  const soldById = new Map();
+  const soldByName = new Map();
+  if (salesCounts && typeof salesCounts === "object") {
+    for (const [k, v] of Object.entries(salesCounts)) {
+      if (k.startsWith("id:")) soldById.set(k.slice(3), Number(v || 0));
+      else if (k.startsWith("name:")) soldByName.set(k.slice(5), Number(v || 0));
+    }
+  }
+  for (const s of sales || []) {
+    const qty = Number(s.qty || 1);
+    if (s.productId) {
+      soldById.set(s.productId, (soldById.get(s.productId) || 0) + qty);
+    }
+    const key = String(s.product || "").trim().toLowerCase();
+    if (key) soldByName.set(key, (soldByName.get(key) || 0) + qty);
+  }
+
+  const q = String(query || "").trim().toLowerCase();
+  const rawCat = String(category || "").trim();
+  const catLower = rawCat.toLowerCase();
+
+  const filtered = (products || []).filter((p) => {
+    if (rawCat !== "" && String(p.category || "Featured").trim().toLowerCase() !== catLower) return false;
+    if (inStockOnly && (!Number.isInteger(p.qty) || p.qty <= 0)) return false;
+    if (q) {
+      const hay = [p.name, p.category, ...(p.tags || []), ...(p.photoTags || [])].join(" ").toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const hotScore = (p, idx) => {
+    const sold = (p.id && soldById.has(p.id))
+      ? soldById.get(p.id)
+      : (soldByName.get(String(p.name || "").trim().toLowerCase()) || 0);
+    const scarcity = p.qty > 0 && p.qty <= 4 ? 2 : p.qty > 0 ? 1 : 0;
+    return sold * 10 + scarcity + (p.hot ? 5 : 0) - idx * 0.01;
+  };
+
+  if (sort === "price-asc") {
+    return [...filtered].sort((a, b) => (a.cents || 0) - (b.cents || 0));
+  }
+  if (sort === "price-desc") {
+    return [...filtered].sort((a, b) => (b.cents || 0) - (a.cents || 0));
+  }
+  if (sort === "hot") {
+    return [...filtered]
+      .map((p, idx) => ({ p, score: hotScore(p, idx) }))
+      .sort((a, b) => b.score - a.score)
+      .map((x) => x.p);
+  }
+  return filtered;
+}
+
+function storefrontBrowseBar(shop, filteredCount, totalCount) {
+  const cats = categoriesFor(shop);
+  const activeCat = cats.find((c) => c.toLowerCase() === String(state.shopCategory || "").toLowerCase()) || "";
+  const hasActiveFilter = activeCat !== "" || Boolean(state.shopQuery.trim()) || state.shopInStockOnly || state.shopSort !== "featured";
+
+  return h("div", { class: "store-browse-bar", role: "region", "aria-label": "Filter and sort products" }, [
+    h("div", { class: "store-browse-cats", role: "group", "aria-label": "Filter by category" }, [
+      h("button", {
+        class: `chip ${activeCat === "" ? "is-on" : ""}`,
+        "aria-pressed": String(activeCat === ""),
+        "data-action": "shop-cat",
+        "data-id": "",
+      }, [`All (${totalCount})`]),
+      ...cats.map((cat) => h("button", {
+        class: `chip ${activeCat === cat ? "is-on" : ""}`,
+        "aria-pressed": String(activeCat === cat),
+        "data-action": "shop-cat",
+        "data-id": cat,
+      }, [cat])),
+    ]),
+    h("div", { class: "store-browse-controls" }, [
+      h("input", {
+        "data-role": "shop-filter-query",
+        type: "search",
+        class: "store-filter-input",
+        placeholder: "Search items or tags...",
+        value: state.shopQuery,
+        "aria-label": "Search products in this shop",
+      }),
+      h("button", {
+        class: `chip ${state.shopInStockOnly ? "is-on" : ""}`,
+        "aria-pressed": String(state.shopInStockOnly),
+        "data-action": "shop-instock",
+      }, ["In stock only"]),
+      h("label", { class: "store-sort-wrap" }, [
+        h("span", { class: "visually-hidden" }, ["Sort products"]),
+        h("select", { "data-role": "shop-sort", class: "store-sort-select", "aria-label": "Sort products" }, [
+          ["featured", "Sort: Featured"],
+          ["hot", "Sort: Hot / Best Seller"],
+          ["price-asc", "Price: Low to High"],
+          ["price-desc", "Price: High to Low"],
+        ].map(([val, label]) => h("option", { value: val, selected: state.shopSort === val }, [label]))),
+      ]),
+      h("span", { class: "slot-meta num store-count" }, [`${filteredCount} / ${totalCount}`]),
+      hasActiveFilter
+        ? h("button", { class: "chip", "data-action": "shop-reset-filter" }, ["Reset"])
+        : null,
+    ]),
+  ]);
+}
+
+function storefrontFooter(shop, interactive) {
+  const methods = (shop.design.paymentMethods || ["PayMe", "FPS", "AlipayHK"]);
+  return h("footer", { class: "store-info-footer", "aria-label": "Shop pickup, delivery and direct payment details" }, [
+    h("div", { class: "store-info-grid" }, [
+      h("div", { class: "store-info-col" }, [
+        h("span", { class: "tpl-kicker" }, ["Self Pickup"]),
+        h("p", { class: "store-info-text" }, [shop.design.pickup || "Local neighbourhood studio pickup available"]),
+      ]),
+      h("div", { class: "store-info-col" }, [
+        h("span", { class: "tpl-kicker" }, ["Local Delivery"]),
+        h("p", { class: "store-info-text num" }, [
+          `${formatHkd(shop.design.deliveryFeeCents || 0)} · ${shop.design.deliveryNote || "Tracked local courier"}`,
+        ]),
+      ]),
+      h("div", { class: "store-info-col" }, [
+        h("span", { class: "tpl-kicker" }, ["Direct QR Settlement · 0% Fee"]),
+        h("div", { class: "store-pay-pills" }, methods.map((m) =>
+          h("span", { class: "showroom-pill-lite" }, [m]),
+        )),
+      ]),
+    ]),
+    interactive
+      ? h("div", { class: "store-info-cta" }, [
+          h("button", { class: "chip", "data-action": "tpl-tab", "data-id": "stock" }, ["Check Live Stock"]),
+          h("button", { class: "primary", "data-action": "tpl-tab", "data-id": "payment" }, ["Order & Pay via QR →"]),
+        ])
+      : null,
+  ]);
+}
+
 function storefront(shop, tab = "storefront", interactive = false) {
   const theme = shop.design.theme === "bloom" ? "bloom" : "field";
   const skin = shop.design.skin || shop.skin || "muji";
   let body = null;
-  if (tab === "stock") body = tplStockBody(shop);
-  else if (tab === "checkout") body = tplCheckoutBody(shop);
+  let browseBar = null;
+  let footer = null;
+  if (tab === "checkout") body = tplCheckoutBody(shop);
   else if (tab === "payment") body = tplPaymentBody(shop);
-  else body = tplStorefrontBody(shop, interactive);
+  else {
+    const allProducts = shop.products || [];
+    const cats = categoriesFor(shop);
+    const activeCat = cats.find((c) => c.toLowerCase() === String(state.shopCategory || "").toLowerCase()) || "";
+    const filteredProducts = filterAndSortProducts(allProducts, {
+      category: activeCat,
+      query: state.shopQuery,
+      inStockOnly: state.shopInStockOnly,
+      sort: state.shopSort,
+      sales: shop.sales || [],
+      salesCounts: shop.salesCounts || null,
+    });
+    browseBar = storefrontBrowseBar(shop, filteredProducts.length, allProducts.length);
+    if (filteredProducts.length) {
+      const viewShop = { ...shop, products: filteredProducts, _allCategories: cats };
+      body = tab === "stock" ? tplStockBody(viewShop) : tplStorefrontBody(viewShop, interactive);
+    } else {
+      body = h("div", { class: "tpl-body tpl-inner-page" }, [
+        h("div", { class: "empty-ops-box" }, [
+          h("p", {}, ["No products match your current category or filter."]),
+          h("button", { class: "primary", "data-action": "shop-reset-filter" }, ["Show all items"]),
+        ]),
+      ]);
+    }
+    if (tab === "storefront") {
+      footer = storefrontFooter(shop, interactive);
+    }
+  }
 
   return h("article", { class: `tpl tpl-${theme} skin-${skin}` }, [
     tplSubnav(shop, tab, interactive),
+    browseBar,
     body,
+    footer,
   ]);
 }
 
@@ -1399,7 +1700,10 @@ function renderPresetCard(preset, currentShop) {
     catalog: "Quick-Shop Grid",
   };
 
-  return h("article", { class: `theme-card-2026 skin-${skin} ${isSelected ? "is-active" : ""}` }, [
+  return h("article", {
+    class: `theme-card-2026 skin-${skin} ${isSelected ? "is-active" : ""}`,
+    "data-reveal": "",
+  }, [
     h("div", {
       class: "card-media-stage",
       "data-action": "inspect-preset",
@@ -1481,6 +1785,7 @@ function render() {
   syncDialog();
   renderAiDrawer();
   wireRails(document);
+  wireScrollMotion(main);
   persistState();
   const key = `${state.role}|${state.view}|${state.active}|${state.liveSlug}`;
   if (focusKey && focusKey !== key) {
@@ -1488,6 +1793,55 @@ function render() {
     if (heading) heading.focus();
   }
   focusKey = key;
+}
+
+let scrollBarBound = false;
+function wireScrollMotion(root) {
+  if (typeof window === "undefined") return;
+  if (!scrollBarBound) {
+    scrollBarBound = true;
+    const bar = document.querySelector("#top-bar");
+    const progress = document.querySelector("#scroll-progress");
+    let ticking = false;
+    const syncScroll = () => {
+      ticking = false;
+      const y = window.scrollY || 0;
+      if (bar) bar.classList.toggle("is-scrolled", y > 12);
+      if (progress) {
+        const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+        const ratio = Math.min(1, Math.max(0, y / max));
+        progress.style.transform = `scaleX(${ratio.toFixed(4)})`;
+      }
+    };
+    window.addEventListener("scroll", () => {
+      if (!ticking) {
+        ticking = true;
+        requestAnimationFrame(syncScroll);
+      }
+    }, { passive: true });
+    syncScroll();
+  }
+
+  if (!root) return;
+  const targets = [...root.querySelectorAll("[data-reveal]")];
+  if (!targets.length) return;
+
+  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduced || typeof IntersectionObserver === "undefined") {
+    for (const el of targets) el.classList.add("is-visible");
+    return;
+  }
+
+  const io = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) {
+        entry.target.classList.add("is-visible");
+        io.unobserve(entry.target);
+      }
+    }
+  }, { rootMargin: "0px 0px -36px 0px", threshold: 0.06 });
+
+  for (const el of targets) io.observe(el);
 }
 
 function paintSessionBar() {
@@ -1550,42 +1904,103 @@ function paintNav() {
 
 function loginView() {
   const publishedShops = Object.values(state.shops).filter((s) => s.published).map((s) => s.published);
+  const featured = publishedShops[0] || Object.values(state.shops)[0];
+  const roleMeta = {
+    "acc-admin": { tag: "NGO Admin", scope: "Directory & Sub-page Provisioning", icon: "🏛" },
+    "acc-owner1": { tag: "Established Shop", scope: "Live Draft · /clothysell", icon: "🧵" },
+    "acc-owner2": { tag: "New Shop Wizard", scope: "First-Time Naming · Isolated Draft", icon: "✨" },
+  };
+
   return h("div", { class: "auth-page" }, [
-    h("div", { class: "auth-hero" }, [
-      h("span", { class: "frame-badge" }, ["2003 NGO · Phase-1 Account Portal"]),
-      h("h1", { tabindex: "-1" }, ["Sign in to Neighbour Studio"]),
-      h("p", { class: "note" }, ["Separate workspaces for 2003 NGO Site Admin and individual Shop Owners. Every shop's edits stay saved under its own account."]),
-    ]),
-    h("div", { class: "demo-account-grid" }, DEMO_ACCOUNTS.map((acc) => h("article", { class: "demo-account-card" }, [
-      h("div", {}, [
-        h("span", { class: "tpl-kicker" }, [acc.badge]),
-        h("h2", {}, [acc.displayName]),
-        h("p", { class: "slot-meta" }, [acc.email]),
-        h("p", { class: "note" }, [acc.summary]),
+    h("section", { class: "auth-split-hero", "data-reveal": "" }, [
+      h("div", { class: "auth-hero-copy" }, [
+        h("span", { class: "announce-pill" }, ["2003 NGO · Zero-Fee Neighbourhood Commerce"]),
+        h("h1", { class: "auth-title", tabindex: "-1" }, ["Sign in to Neighbour Studio"]),
+        h("p", { class: "lead auth-lead" }, [
+          "Build a warm, modern neighbourhood storefront in minutes. Separate isolated accounts for 2003 NGO Site Admin and every Shop Owner.",
+        ]),
+        h("div", { class: "auth-value-pills" }, [
+          h("span", { class: "glass-pill" }, ["HK$0 Platform Fee"]),
+          h("span", { class: "glass-pill" }, ["17 Themes × 16 Layouts"]),
+          h("span", { class: "glass-pill" }, ["Direct PayMe / FPS / AlipayHK"]),
+        ]),
       ]),
-      h("button", {
-        class: "primary full-btn",
-        "data-action": "quick-login",
-        "data-id": acc.id,
-      }, [`Sign in as ${acc.role === "ngo" ? "Site Admin" : acc.displayName.split(" ")[0]} →`]),
-    ]))),
-    h("form", { id: "login-form", class: "auth-form-card" }, [
-      h("h2", {}, ["Or sign in with account email"]),
-      field("Account email", "login-email", "email", "", "email"),
-      state.loginError ? h("p", { class: "error", role: "alert" }, [state.loginError]) : null,
-      h("button", { type: "submit", class: "primary full-btn" }, ["Continue →"]),
-      h("p", { class: "slot-meta" }, ["Phase-1 prototype accounts: admin@2003ngo.hk, owner1@clothyoak.hk, owner2@newmaker.hk."]),
+      featured
+        ? h("div", { class: "auth-showcase-card" }, [
+            h("div", { class: "auth-showcase-chrome" }, [
+              h("span", { class: "chrome-dots", "aria-hidden": "true" }, [
+                h("i", {}), h("i", {}), h("i", {}),
+              ]),
+              h("span", { class: "preview-path" }, [`mainsite.com/${featured.slug}`]),
+              h("span", { class: "status-dot is-live" }, ["Live"]),
+            ]),
+            h("div", { class: "auth-showcase-media" }, [
+              h("img", { src: featured.photoUrl || featured.preset, alt: `${featured.name} live storefront preview` }),
+              h("div", { class: "auth-showcase-glass" }, [
+                h("span", { class: "tpl-kicker" }, ["Community Storefront"]),
+                h("strong", {}, [featured.name]),
+                h("span", { class: "slot-meta" }, [`${(featured.products || []).length} items ready · Free pickup & QR`]),
+              ]),
+            ]),
+          ])
+        : null,
     ]),
-    publishedShops.length
-      ? h("div", { class: "public-browse-bar" }, [
-          h("span", { class: "slot-meta" }, ["Shopping as a customer? Browse live public shops without signing in:"]),
-          h("div", { class: "actions" }, publishedShops.map((s) => h("button", {
-            class: "chip",
-            "data-action": "switch-live",
-            "data-slug": s.slug,
-          }, [`/${s.slug} ↗`]))),
-        ])
-      : null,
+
+    h("section", { class: "auth-accounts-section", "aria-labelledby": "accounts-heading" }, [
+      h("div", { class: "auth-section-head", "data-reveal": "" }, [
+        h("h2", { id: "accounts-heading" }, ["Quick demo sign-in"]),
+        h("p", { class: "note" }, ["Choose a role below to test isolated workspaces — every change saves locally to that account."]),
+      ]),
+      h("div", { class: "demo-account-grid" }, DEMO_ACCOUNTS.map((acc, idx) => {
+        const meta = roleMeta[acc.id] || { tag: acc.badge, scope: acc.email, icon: "●" };
+        return h("article", {
+          class: `demo-account-card ${acc.role === "ngo" ? "is-ngo" : ""}`,
+          "data-reveal": "",
+          style: `--reveal-delay: ${idx * 60}ms`,
+        }, [
+          h("div", { class: "account-card-top" }, [
+            h("div", { class: "account-card-badges" }, [
+              h("span", { class: "account-icon", "aria-hidden": "true" }, [meta.icon]),
+              h("span", { class: "tpl-kicker" }, [meta.tag]),
+            ]),
+            h("h3", {}, [acc.displayName]),
+            h("p", { class: "account-email" }, [acc.email]),
+            h("p", { class: "note" }, [acc.summary]),
+            h("span", { class: "account-scope-chip" }, [meta.scope]),
+          ]),
+          h("button", {
+            class: "primary full-btn",
+            "data-action": "quick-login",
+            "data-id": acc.id,
+          }, [`Enter as ${acc.role === "ngo" ? "Site Admin" : acc.displayName.split(" ")[0]} →`]),
+        ]);
+      })),
+    ]),
+
+    h("div", { class: "auth-bottom-grid", "data-reveal": "" }, [
+      h("form", { id: "login-form", class: "auth-form-card" }, [
+        h("h2", {}, ["Or sign in with account email"]),
+        field("Account email", "login-email", "email", "", "email"),
+        state.loginError ? h("p", { class: "error", role: "alert" }, [state.loginError]) : null,
+        h("button", { type: "submit", class: "primary full-btn" }, ["Continue with email →"]),
+        h("p", { class: "slot-meta" }, ["Demo emails: admin@2003ngo.hk · owner1@clothyoak.hk · owner2@newmaker.hk"]),
+      ]),
+      publishedShops.length
+        ? h("div", { class: "public-browse-card" }, [
+            h("span", { class: "tpl-kicker" }, ["Customer Mode · No Sign-In Required"]),
+            h("h2", {}, ["Browse live neighbourhood shops"]),
+            h("p", { class: "note" }, ["Explore published storefronts or open the AI Helper to discover products by budget and tag."]),
+            h("div", { class: "actions" }, [
+              ...publishedShops.map((s) => h("button", {
+                class: "chip",
+                "data-action": "switch-live",
+                "data-slug": s.slug,
+              }, [`mainsite.com/${s.slug} ↗`])),
+              h("button", { class: "chip", "data-action": "open-ai-customer" }, ["Ask AI Helper ↗"]),
+            ]),
+          ])
+        : null,
+    ]),
   ]);
 }
 
@@ -1640,6 +2055,10 @@ function syncDialog() {
     return;
   }
   const sample = sampleShopForPreset(preset);
+  if (state.inspectOverride) {
+    if (state.inspectOverride.skin) applyThemeSkinOnly(sample, state.inspectOverride.skin);
+    if (state.inspectOverride.frame) applyFrameChoice(sample, state.inspectOverride.frame);
+  }
   dialog.replaceChildren(
     h("div", { class: "manus-modal" }, [
       h("div", { class: "modal-stage" }, [
@@ -1694,6 +2113,7 @@ function syncDialog() {
 
 function closeInspect() {
   state.inspectKey = "";
+  state.inspectOverride = null;
   const dialog = document.querySelector("#inspect-dialog");
   if (dialog) {
     if (dialog.open) dialog.close();
@@ -1707,8 +2127,14 @@ function closeInspect() {
 function homeView() {
   const shop = current();
   const suggested = PRESET_GALLERY.find((p) => p.key === state.suggestionKey);
-  const layoutPresets = PRESET_GALLERY.filter((p) => p.axis === "layout");
-  const productPresets = PRESET_GALLERY.filter((p) => p.axis === "product");
+  const q = state.themeSearch.trim().toLowerCase();
+  const matchesQuery = (p) => {
+    if (!q) return true;
+    const hay = [p.name, p.eyebrow, p.note, p.tagline, p.skin, p.variant, ...(p.tags || [])].join(" ").toLowerCase();
+    return hay.includes(q);
+  };
+  const layoutPresets = PRESET_GALLERY.filter((p) => p.axis === "layout" && matchesQuery(p));
+  const productPresets = PRESET_GALLERY.filter((p) => p.axis === "product" && matchesQuery(p));
 
   const tryoutVariantMap = {
     clothing: "rail",
@@ -1726,6 +2152,10 @@ function homeView() {
     tryoutVariantMap[state.showcaseNiche] || "split",
     "published",
   );
+  if (state.moodSkin) {
+    liveDemoShop.skin = state.moodSkin;
+    liveDemoShop.design.skin = state.moodSkin;
+  }
 
   return h("div", { class: "home-2026" }, [
     /* Hero Section with Floating Photo Cards on Wings */
@@ -1753,17 +2183,23 @@ function homeView() {
         ]),
 
         h("form", { id: "brief-form", class: "composer-dock" }, [
+          h("div", { class: "dock-ai-head" }, [
+            h("span", { class: "ai-status-dot", "aria-hidden": "true" }),
+            h("strong", { class: "dock-ai-label" }, ["AI Theme & Shop Helper"]),
+            h("span", { class: "slot-meta" }, ["Describe what you sell & your vibe — get instant theme, layout, story & product tags"]),
+          ]),
           h("label", { for: "brief", class: "visually-hidden" }, ["Describe your shop and products"]),
           h("textarea", {
             id: "brief",
             name: "brief",
             rows: "2",
             maxlength: "280",
-            placeholder: "Describe your shop — e.g. A handmade stoneware mug studio in Sheung Wan, or fresh morning orchard fruit crates...",
+            placeholder: "e.g. I sell handmade mud mugs, lucky amulets, botanical earrings & stacking rings — warm terracotta vibe with a story sidebar...",
             value: state.brief,
           }),
           h("div", { class: "dock-toolbar" }, [
             h("div", { class: "dock-chips" }, [
+              h("button", { class: "chip", "data-action": "sample-brief", "data-key": "handmade-craft" }, ["Handmade Mud & Amulets"]),
               h("button", { class: "chip", "data-action": "sample-brief", "data-key": "style-muji" }, ["Muji Craft"]),
               h("button", { class: "chip", "data-action": "sample-brief", "data-key": "style-nature" }, ["Nature & Farm"]),
               h("button", { class: "chip", "data-action": "sample-brief", "data-key": "style-mono" }, ["Mono Cool"]),
@@ -1772,51 +2208,98 @@ function homeView() {
               h("button", { class: "chip", "data-action": "sample-brief", "data-key": "style-cartoon" }, ["Cartoon"]),
               h("button", { class: "chip", "data-action": "sample-brief", "data-key": "style-pet" }, ["Pet Shop"]),
             ]),
-            h("button", { type: "submit", class: "dock-send primary", "aria-label": "Match best theme" }, [
-              h("span", {}, ["Generate match"]),
+            h("button", { type: "submit", class: "dock-send primary", "aria-label": "Ask AI to match best theme" }, [
+              h("span", {}, ["Ask AI to match"]),
               h("span", { "aria-hidden": "true" }, ["↑"]),
             ]),
           ]),
         ]),
 
-        suggested
-          ? h("div", { class: "recommend-banner" }, [
-              h("img", { class: "rec-thumb", src: suggested.coverPhoto, alt: "" }),
-              h("div", { class: "rec-copy" }, [
-                h("strong", {}, [`Matched: ${suggested.name}`]),
-                h("p", { class: "slot-meta" }, [suggested.tagline]),
+        state.briefAdvice
+          ? h("div", { class: "ai-brief-card", role: "region", "aria-label": "AI Theme Recommendation" }, [
+              h("div", { class: "ai-brief-top" }, [
+                h("img", { class: "rec-thumb", src: state.briefAdvice.coverPhoto, alt: "" }),
+                h("div", { class: "rec-copy" }, [
+                  h("div", { class: "ai-brief-kicker" }, [
+                    h("span", { class: "swatch-dot", style: `background:${state.briefAdvice.skinAccent}` }),
+                    h("span", { class: "tpl-kicker" }, [`AI Pick · ${state.briefAdvice.skinLabel} + ${state.briefAdvice.frameLabel}`]),
+                  ]),
+                  h("strong", { class: "ai-brief-title" }, [`Recommended: ${state.briefAdvice.presetName}`]),
+                  h("p", { class: "slot-meta" }, [state.briefAdvice.reason]),
+                ]),
               ]),
+              state.briefAdvice.draftStory
+                ? h("p", { class: "ai-brief-story" }, [`Draft story: "${state.briefAdvice.draftStory}"`])
+                : null,
+              state.briefAdvice.tags && state.briefAdvice.tags.length
+                ? h("div", { class: "row-tag-list" }, [
+                    h("span", { class: "slot-meta" }, ["Suggested AI tags:"]),
+                    ...state.briefAdvice.tags.map((t) => h("span", { class: "row-tag-pill" }, [t])),
+                  ])
+                : null,
               h("div", { class: "actions" }, [
-                h("button", { "data-action": "inspect-preset", "data-key": suggested.key }, ["Preview"]),
-                h("button", { class: "primary", "data-action": "use-preset", "data-key": suggested.key }, ["Build with this →"]),
+                h("button", { class: "primary", "data-action": "apply-brief-advice" }, [`Apply ${state.briefAdvice.skinLabel} theme & layout →`]),
+                state.briefAdvice.presetKey
+                  ? h("button", { "data-action": "inspect-brief-advice" }, [`Preview 4 pages in ${state.briefAdvice.skinLabel}`])
+                  : null,
+                h("button", { class: "chip", "data-action": "open-ai-from-brief" }, ["Refine in AI Helper ↗"]),
               ]),
             ])
-          : null,
+          : suggested
+            ? h("div", { class: "recommend-banner" }, [
+                h("img", { class: "rec-thumb", src: suggested.coverPhoto, alt: "" }),
+                h("div", { class: "rec-copy" }, [
+                  h("strong", {}, [`Matched: ${suggested.name}`]),
+                  h("p", { class: "slot-meta" }, [suggested.tagline]),
+                ]),
+                h("div", { class: "actions" }, [
+                  h("button", { "data-action": "inspect-preset", "data-key": suggested.key }, ["Preview"]),
+                  h("button", { class: "primary", "data-action": "use-preset", "data-key": suggested.key }, ["Build with this →"]),
+                ]),
+              ])
+            : null,
       ]),
     ]),
 
-    /* 2-Direction Filter Bar */
+    /* 2-Direction Filter Bar + Live Theme Search */
     h("section", { class: "direction-hub", "aria-labelledby": "hub-heading" }, [
-      h("div", { class: "hub-topbar" }, [
+      h("div", { class: "hub-topbar", "data-reveal": "" }, [
         h("div", {}, [
           h("h2", { id: "hub-heading", class: "section-heading" }, ["Choose your starting direction"]),
           h("p", { class: "note" }, ["Start from a pure visual architecture (Layout-Facing) or a niche-tailored photography kit (Product-Facing)."]),
         ]),
-        h("div", { class: "seg axis-filter", role: "group", "aria-label": "Filter theme direction" }, [
-          ["all", `All Themes (${PRESET_GALLERY.length})`],
-          ["layout", `1. Layout / Design-Facing (${layoutPresets.length})`],
-          ["product", `2. Style & Product Themes (${productPresets.length})`],
-        ].map(([id, label]) => h("button", {
-          "aria-pressed": String(state.directionAxis === id),
-          "data-action": "filter-axis",
-          "data-id": id,
-        }, [label]))),
+        h("div", { class: "hub-controls" }, [
+          h("input", {
+            id: "theme-search",
+            type: "search",
+            class: "theme-search-input",
+            placeholder: "Filter themes (e.g. mug, dark, pet, split)...",
+            value: state.themeSearch,
+            "aria-label": "Filter themes by keyword",
+          }),
+          h("div", { class: "seg axis-filter", role: "group", "aria-label": "Filter theme direction" }, [
+            ["all", `All (${layoutPresets.length + productPresets.length})`],
+            ["layout", `Layout (${layoutPresets.length})`],
+            ["product", `Moods (${productPresets.length})`],
+          ].map(([id, label]) => h("button", {
+            "aria-pressed": String(state.directionAxis === id),
+            "data-action": "filter-axis",
+            "data-id": id,
+          }, [label]))),
+        ]),
       ]),
 
+      (!layoutPresets.length && !productPresets.length)
+        ? h("div", { class: "empty-ops-box" }, [
+            h("p", {}, [`No themes matched "${state.themeSearch}".`]),
+            h("button", { class: "chip", "data-action": "clear-theme-search" }, ["Show all themes"]),
+          ])
+        : null,
+
       /* Direction 1: Layout / Design-Facing */
-      state.directionAxis !== "product"
+      (state.directionAxis !== "product" && layoutPresets.length)
         ? h("div", { class: "direction-block" }, [
-            h("div", { class: "block-header" }, [
+            h("div", { class: "block-header", "data-reveal": "" }, [
               h("span", { class: "axis-badge axis-layout" }, ["Direction 01 · Layout & Design-Facing"]),
               h("h3", {}, ["Pick by visual architecture & motion"]),
               h("p", { class: "note" }, ["For sellers who care most about how buyers browse: horizontal lookbook rail vs. structured split-hero bento grid."]),
@@ -1826,9 +2309,9 @@ function homeView() {
         : null,
 
       /* Direction 2: 7 Distinct Style & Product Themes */
-      state.directionAxis !== "layout"
+      (state.directionAxis !== "layout" && productPresets.length)
         ? h("div", { class: "direction-block" }, [
-            h("div", { class: "block-header" }, [
+            h("div", { class: "block-header", "data-reveal": "" }, [
               h("span", { class: "axis-badge axis-product" }, ["Direction 02 · Style & Product Themes (7 Moods)"]),
               h("h3", {}, ["Pick by brand mood & what you sell"]),
               h("p", { class: "note" }, ["Each theme carries its own color palette and photography: Muji Warm, Nature & Farm, Monochrome Cool, Holiday, Ocean & Fish, Cartoon Pop, and Pets."]),
@@ -1839,11 +2322,11 @@ function homeView() {
     ]),
 
     /* Interactive Live Storefront Playground on Home */
-    h("section", { class: "live-tryout-section", "aria-labelledby": "tryout-heading" }, [
+    h("section", { class: "live-tryout-section", "aria-labelledby": "tryout-heading", "data-reveal": "" }, [
       h("div", { class: "hub-topbar" }, [
         h("div", {}, [
-          h("h2", { id: "tryout-heading", class: "section-heading" }, ["Test-drive any theme live"]),
-          h("p", { class: "note" }, ["The main studio stays neutral white while each storefront switches into its own theme palette and photos."]),
+          h("h2", { id: "tryout-heading", class: "section-heading" }, ["Test-drive any theme & color palette live"]),
+          h("p", { class: "note" }, ["Mix any of the 7 storefront photography kits with all 17 curated color palettes below — the studio stays crisp neutral white."]),
         ]),
         h("div", { class: "seg", role: "group", "aria-label": "Switch live sample theme" }, [
           ["clothing", "Muji"],
@@ -1858,6 +2341,17 @@ function homeView() {
           "data-action": "switch-tryout",
           "data-id": niche,
         }, [label]))),
+      ]),
+      h("div", { class: "mood-swatch-strip", role: "group", "aria-label": "Try 17 curated color palettes" }, [
+        ...THEME_SKINS_META.map((skin) => h("button", {
+          class: `mood-swatch-btn ${(state.moodSkin || liveDemoShop.skin) === skin.id ? "is-on" : ""}`,
+          "aria-pressed": String((state.moodSkin || liveDemoShop.skin) === skin.id),
+          "data-action": "preview-mood",
+          "data-id": skin.id,
+        }, [
+          h("span", { class: "swatch-dot", style: `background:${skin.accent}` }),
+          skin.label,
+        ])),
       ]),
       h("div", { class: "tryout-frame" }, [
         storefront(liveDemoShop, state.tplTab, true),
@@ -2154,9 +2648,11 @@ function productsView() {
           h("input", { id: "sell-by", name: "sell-by", type: "date" }),
         ]),
         h("fieldset", { class: "field" }, [
-          h("legend", {}, ["AI discovery tags (optional checkboxes)"]),
+          h("legend", {}, ["AI discovery & photo tags (controlled TAG_TAXONOMY)"]),
           h("div", { class: "dock-chips" }, [
-            "handmade", "gift", "fresh", "local-farm", "elder-made", "upcycled", "blue", "green", "black", "beige",
+            "handmade", "clay", "amulet", "earrings", "rings", "jewelry", "mugs", "candle", "home",
+            "wood", "brass", "silver", "gift", "fresh", "local-farm", "elder-made", "small-batch",
+            "upcycled", "blue", "green", "black", "beige",
           ].map((tag) => h("label", { class: "check-line" }, [
             h("input", { type: "checkbox", name: "product-tag", value: tag }),
             tag,
@@ -2381,8 +2877,8 @@ function liveShopView() {
   return h("div", { class: "live-subpage-shell" }, [
     h("div", { class: "subpage-banner" }, [
       h("div", { class: "subpage-route" }, [
-        h("span", { class: "route-pill" }, [state.previewShop ? "Theme Sample Preview (Draft untouched)" : "Live Buyer Sub-page"]),
-        h("code", { class: "route-code" }, [`https://mainsite.com/${shop.slug}`]),
+        h("span", { class: "route-pill" }, [state.previewShop ? "Theme Sample Preview (Draft untouched)" : "Customer View · Public Storefront"]),
+        h("code", { class: "route-code" }, [`mainsite.com/${shop.slug}`]),
       ]),
       h("div", { class: "actions" }, [
         ...publishedShops.map((item) => h("button", {
@@ -2390,7 +2886,20 @@ function liveShopView() {
           "data-action": "switch-live",
           "data-slug": item.slug,
         }, [`/${item.slug}`])),
-        h("button", { "data-go": state.role === "ngo" ? "shops" : "home" }, ["← Back to Studio"]),
+        !state.previewShop
+          ? h("button", {
+              class: "chip",
+              "data-action": "copy-customer-link",
+              "data-slug": shop.slug,
+            }, [state.copiedUrl ? "Customer link copied ✓" : "Copy customer link"])
+          : null,
+        h("button", {
+          class: "chip",
+          "data-action": "open-ai-customer",
+        }, ["Ask AI about items ↗"]),
+        state.session
+          ? h("button", { "data-go": state.role === "ngo" ? "shops" : "home" }, ["← Back to Studio"])
+          : h("button", { class: "primary", "data-action": "go-login" }, ["Shop Owner? Sign in"]),
       ]),
     ]),
     h("div", { class: "live-store-wrap" }, [
@@ -2465,41 +2974,8 @@ function wireRails(root) {
     if (stage.dataset.wired) continue;
     stage.dataset.wired = "1";
     const track = stage.querySelector(".rail-track");
-    const live = stage.querySelector(".rail-live");
-    const pills = [...stage.querySelectorAll(".dock-pill[data-cat]")];
-    if (!track || !pills.length) continue;
-
-    let raf = 0;
-    const syncActiveFromScroll = () => {
-      raf = 0;
-      const center = track.scrollLeft + track.clientWidth / 2;
-      let nearest = null;
-      let best = Infinity;
-      for (const slide of track.querySelectorAll(".rail-item")) {
-        const mid = slide.offsetLeft + slide.offsetWidth / 2;
-        const dist = Math.abs(mid - center);
-        if (dist < best) {
-          best = dist;
-          nearest = slide;
-        }
-      }
-      if (!nearest) return;
-      const activeCat = nearest.dataset.cat;
-      for (const pill of pills) {
-        if (pill.dataset.cat === activeCat) pill.setAttribute("aria-current", "true");
-        else pill.removeAttribute("aria-current");
-      }
-    };
-
-    track.addEventListener("scroll", () => {
-      if (!raf) raf = requestAnimationFrame(syncActiveFromScroll);
-    }, { passive: true });
-
-    const announce = () => {
-      const currentPill = pills.find((p) => p.getAttribute("aria-current") === "true");
-      if (live && currentPill) live.textContent = `Showing ${currentPill.dataset.cat}`;
-    };
-    if ("onscrollend" in window) track.addEventListener("scrollend", announce);
+    if (!track) continue;
+    track.scrollLeft = 0;
   }
 }
 
@@ -2525,6 +3001,15 @@ function bind() {
       if (state.aiOpen) {
         const input = document.querySelector("#ai-input");
         if (input) input.focus();
+      }
+    });
+  }
+  const aiBackdrop = document.querySelector("#ai-backdrop");
+  if (aiBackdrop) {
+    aiBackdrop.addEventListener("click", () => {
+      if (state.aiOpen) {
+        state.aiOpen = false;
+        render();
       }
     });
   }
@@ -2575,6 +3060,30 @@ function bind() {
   });
   document.addEventListener("change", onChange);
   document.addEventListener("input", (event) => {
+    if (event.target && event.target.dataset && event.target.dataset.role === "shop-filter-query") {
+      const inModal = Boolean(event.target.closest("#inspect-dialog"));
+      const selStart = event.target.selectionStart ?? event.target.value.length;
+      const selEnd = event.target.selectionEnd ?? event.target.value.length;
+      if (state.view === "design") syncDetailsFormToDraft(current());
+      state.shopQuery = event.target.value;
+      state.railCat = 0;
+      render();
+      const scope = inModal ? document.querySelector("#inspect-dialog") : document.querySelector("#main");
+      const box = scope && scope.querySelector('[data-role="shop-filter-query"]');
+      if (box) {
+        box.focus();
+        box.setSelectionRange(Math.min(selStart, box.value.length), Math.min(selEnd, box.value.length));
+      }
+    }
+    if (event.target && event.target.id === "theme-search") {
+      state.themeSearch = event.target.value;
+      render();
+      const box = document.querySelector("#theme-search");
+      if (box) {
+        box.focus();
+        box.setSelectionRange(box.value.length, box.value.length);
+      }
+    }
     if (event.target && event.target.id === "product-search") {
       state.productSearch = event.target.value;
       render();
@@ -2598,6 +3107,7 @@ function bind() {
   window.addEventListener("hashchange", () => {
     if (window.location.hash.startsWith("#/shop/")) {
       state.previewShop = null;
+      resetShopBrowseFilters();
       state.liveSlug = decodeURIComponent(window.location.hash.slice("#/shop/".length)).trim();
       state.view = "live-shop";
       render();
@@ -2638,11 +3148,25 @@ function buildStudioAiRunner() {
 
 function renderAiDrawer() {
   const drawer = document.querySelector("#ai-drawer");
+  const backdrop = document.querySelector("#ai-backdrop");
   const trigger = document.querySelector("#ai-open");
   if (trigger) trigger.setAttribute("aria-expanded", String(state.aiOpen));
   if (!drawer) return;
-  drawer.hidden = !state.aiOpen;
+
+  drawer.classList.toggle("is-open", state.aiOpen);
+  drawer.setAttribute("aria-hidden", String(!state.aiOpen));
+  if (backdrop) {
+    backdrop.classList.toggle("is-open", state.aiOpen);
+    backdrop.setAttribute("aria-hidden", String(!state.aiOpen));
+  }
   if (!state.aiOpen) return;
+
+  const shop = current();
+  const contextLabel = state.aiMode === "customer"
+    ? `Searching ${Object.values(state.shops).filter((s) => s.published).length} published neighbourhood shops`
+    : state.role === "owner" && shop
+      ? `Draft copilot for ${shop.name} (/${shop.slug})`
+      : "Sign in as a Shop Owner to preview draft edits";
 
   const quickPrompts = state.aiMode === "customer"
     ? [
@@ -2658,11 +3182,19 @@ function renderAiDrawer() {
 
   drawer.replaceChildren(
     h("div", { class: "ai-drawer-head" }, [
-      h("div", {}, [
-        h("h2", {}, ["Free AI Helper"]),
-        h("span", { class: "ai-msg-meta" }, ["Zero-cost · Scoped & Privacy-Safe"]),
+      h("div", { class: "ai-head-title" }, [
+        h("span", { class: "ai-status-dot", "aria-hidden": "true" }),
+        h("div", {}, [
+          h("h2", {}, ["AI Helper"]),
+          h("span", { class: "ai-msg-meta" }, ["Zero-cost · Scoped & Privacy-Safe"]),
+        ]),
       ]),
-      h("button", { "data-action": "ai-close", "aria-label": "Close AI Helper" }, ["Close"]),
+      h("div", { class: "ai-head-actions" }, [
+        state.aiMessages.length > 1
+          ? h("button", { class: "chip", "data-action": "ai-clear", "aria-label": "Clear conversation" }, ["Clear"])
+          : null,
+        h("button", { class: "ai-close-btn", "data-action": "ai-close", "aria-label": "Close AI Helper" }, ["✕"]),
+      ]),
     ]),
     h("div", { class: "ai-mode-bar", role: "group", "aria-label": "AI Assistant Mode" }, [
       h("button", {
@@ -2674,67 +3206,80 @@ function renderAiDrawer() {
         "data-action": "ai-mode",
         "data-id": "seller",
         "aria-pressed": String(state.aiMode === "seller"),
+        disabled: state.role !== "owner",
+        title: state.role !== "owner" ? "Sign in as a Shop Owner to use Copilot" : "",
       }, ["Shop Owner Copilot"]),
     ]),
-    h("div", { class: "ai-thread", "aria-live": "polite" }, state.aiMessages.map((msg, idx) => h("div", {
-      class: `ai-msg ${msg.role === "user" ? "is-user" : ""}`,
-    }, [
-      h("p", {}, [msg.reply]),
-      msg.cards && msg.cards.length
-        ? h("ul", { class: "ai-card-list" }, msg.cards.map((item) => h("li", { class: "ai-prod-card" }, [
-            h("div", {}, [
-              h("strong", {}, [item.name]),
-              h("div", { class: "ai-msg-meta" }, [`${item.shopName} · ${formatHkd(item.cents)} · ${item.qty} in stock`]),
-            ]),
-            h("button", {
-              class: "chip",
-              "data-action": "switch-live",
-              "data-slug": item.slug,
-            }, ["View →"]),
-          ])))
-        : null,
-      msg.report
-        ? h("div", { class: "ai-report-grid" }, [
-            ...(msg.report.stock
-              ? [
-                  h("div", { class: "ai-report-box" }, [
-                    h("span", { class: "ai-msg-meta" }, ["Total SKUs / Low"]),
-                    h("strong", { class: "num" }, [`${msg.report.stock.totalSkus} SKUs · ${msg.report.stock.lowStockCount} low`]),
-                  ]),
-                  h("div", { class: "ai-report-box" }, [
-                    h("span", { class: "ai-msg-meta" }, ["Out / Sell-by"]),
-                    h("strong", { class: "num" }, [`${msg.report.stock.outOfStockCount} out · ${msg.report.stock.expiringSoonCount} dated`]),
-                  ]),
-                ]
-              : []),
-            ...(msg.report.sales
-              ? [
-                  h("div", { class: "ai-report-box" }, [
-                    h("span", { class: "ai-msg-meta" }, ["Confirmed Orders"]),
-                    h("strong", { class: "num" }, [`${msg.report.sales.confirmedOrders} orders (${msg.report.sales.unitsSold} units)`]),
-                  ]),
-                  h("div", { class: "ai-report-box" }, [
-                    h("span", { class: "ai-msg-meta" }, ["Confirmed Sales"]),
-                    h("strong", { class: "num" }, [formatHkd(msg.report.sales.earningsCents)]),
-                  ]),
-                ]
-              : []),
+    h("div", { class: "ai-context-strip" }, [
+      h("span", { class: "ai-context-text" }, [contextLabel]),
+    ]),
+    h("div", { class: "ai-thread", "aria-live": "polite" }, [
+      ...state.aiMessages.map((msg, idx) => h("div", {
+        class: `ai-msg ${msg.role === "user" ? "is-user" : "is-assistant"}`,
+      }, [
+        h("p", {}, [msg.reply]),
+        msg.cards && msg.cards.length
+          ? h("ul", { class: "ai-card-list" }, msg.cards.map((item) => h("li", { class: "ai-prod-card" }, [
+              h("div", {}, [
+                h("strong", {}, [item.name]),
+                h("div", { class: "ai-msg-meta" }, [`${item.shopName} · ${formatHkd(item.cents)} · ${item.qty} in stock`]),
+              ]),
+              h("button", {
+                class: "chip",
+                "data-action": "switch-live",
+                "data-slug": item.slug,
+              }, ["View →"]),
+            ])))
+          : null,
+        msg.report
+          ? h("div", { class: "ai-report-grid" }, [
+              ...(msg.report.stock
+                ? [
+                    h("div", { class: "ai-report-box" }, [
+                      h("span", { class: "ai-msg-meta" }, ["Total SKUs / Low"]),
+                      h("strong", { class: "num" }, [`${msg.report.stock.totalSkus} SKUs · ${msg.report.stock.lowStockCount} low`]),
+                    ]),
+                    h("div", { class: "ai-report-box" }, [
+                      h("span", { class: "ai-msg-meta" }, ["Out / Sell-by"]),
+                      h("strong", { class: "num" }, [`${msg.report.stock.outOfStockCount} out · ${msg.report.stock.expiringSoonCount} dated`]),
+                    ]),
+                  ]
+                : []),
+              ...(msg.report.sales
+                ? [
+                    h("div", { class: "ai-report-box" }, [
+                      h("span", { class: "ai-msg-meta" }, ["Confirmed Orders"]),
+                      h("strong", { class: "num" }, [`${msg.report.sales.confirmedOrders} orders (${msg.report.sales.unitsSold} units)`]),
+                    ]),
+                    h("div", { class: "ai-report-box" }, [
+                      h("span", { class: "ai-msg-meta" }, ["Confirmed Sales"]),
+                      h("strong", { class: "num" }, [formatHkd(msg.report.sales.earningsCents)]),
+                    ]),
+                  ]
+                : []),
+            ])
+          : null,
+        msg.draftPatch
+          ? h("div", { class: "frame-toolbar" }, [
+              h("button", {
+                class: "primary",
+                "data-action": "ai-apply-draft",
+                "data-id": String(idx),
+              }, ["Preview in Draft"]),
+              h("button", { "data-action": "undo-frame" }, ["Undo frame"]),
+            ])
+          : null,
+        msg.toolsUsed && msg.toolsUsed.length
+          ? h("span", { class: "ai-msg-meta" }, [`Tools: ${msg.toolsUsed.join(", ")} (${msg.source || "local"})`])
+          : null,
+      ])),
+      state.aiBusy
+        ? h("div", { class: "ai-msg is-assistant ai-typing", role: "status", "aria-label": "AI Helper is thinking" }, [
+            h("span", { class: "typing-dots", "aria-hidden": "true" }, [h("i", {}), h("i", {}), h("i", {})]),
+            h("span", { class: "ai-msg-meta" }, ["Thinking..."]),
           ])
         : null,
-      msg.draftPatch
-        ? h("div", { class: "frame-toolbar" }, [
-            h("button", {
-              class: "primary",
-              "data-action": "ai-apply-draft",
-              "data-id": String(idx),
-            }, ["Preview in Draft"]),
-            h("button", { "data-action": "undo-frame" }, ["Undo frame"]),
-          ])
-        : null,
-      msg.toolsUsed && msg.toolsUsed.length
-        ? h("span", { class: "ai-msg-meta" }, [`Tools: ${msg.toolsUsed.join(", ")} (${msg.source || "local"})`])
-        : null,
-    ]))),
+    ]),
     h("div", { class: "ai-drawer-foot" }, [
       h("div", { class: "ai-prompts" }, quickPrompts.map((p) => h("button", {
         class: "chip",
@@ -2760,17 +3305,23 @@ function renderAiDrawer() {
 async function submitAiQuery(queryText) {
   const clean = String(queryText || "").trim();
   if (!clean || state.aiBusy) return;
+  const epoch = state.sessionEpoch;
+  const mode = state.role === "owner" ? state.aiMode : "customer";
+  state.aiMode = mode;
   state.aiMessages.push({ role: "user", reply: clean });
   state.aiBusy = true;
   render();
 
-  const shop = current();
-  const actor = state.role === "ngo"
-    ? { role: ROLES.NGO_ADMIN, userId: "ngo-admin" }
-    : { role: ROLES.SELLER, userId: `owner-${shop.id}`, shopId: shop.id };
+  const isOwner = state.role === "owner" && Boolean(state.session?.shopId && state.shops[state.session.shopId]);
+  const shop = isOwner ? state.shops[state.session.shopId] : null;
+  const actor = state.role === "ngo" && state.session
+    ? { role: ROLES.NGO_ADMIN, userId: state.session.id }
+    : isOwner
+      ? { role: ROLES.SELLER, userId: state.session.id, shopId: state.session.shopId }
+      : { role: ROLES.CUSTOMER, userId: "guest-customer" };
 
   const res = await runHybridAssistant({
-    mode: state.aiMode,
+    mode,
     query: clean,
     actor,
     runner: buildStudioAiRunner(),
@@ -2778,7 +3329,9 @@ async function submitAiQuery(queryText) {
     workerEndpoint: typeof window !== "undefined" ? (window.NEIGHBOUR_AI_ENDPOINT || "") : "",
   });
 
-  state.aiMessages.push({ role: "assistant", ...res });
+  if (state.sessionEpoch !== epoch) return; // discard stale response after account switch / sign-out
+
+  state.aiMessages.push({ role: "assistant", shopId: shop?.id || null, ...res });
   if (state.aiMessages.length > 20) state.aiMessages = state.aiMessages.slice(-20);
   state.aiBusy = false;
   render();
@@ -2812,6 +3365,13 @@ function syncDetailsFormToDraft(shop) {
 function onChange(event) {
   const input = event.target;
   const shop = current();
+  if (input.dataset && input.dataset.role === "shop-sort") {
+    if (state.view === "design") syncDetailsFormToDraft(shop);
+    state.shopSort = input.value || "featured";
+    state.railCat = 0;
+    render();
+    return;
+  }
   if (input.id === "photo") takePhoto(input, shop);
   if (input.id === "product-photo") takeProductPhoto(input);
   if (input.id === "qr-photo") takeQrPhoto(input, shop);
@@ -2960,8 +3520,65 @@ function onAction(event) {
     return;
   }
 
+  if (action === "ai-clear") {
+    state.aiMessages = state.aiMessages.slice(0, 1);
+    render();
+    return;
+  }
+
+  if (action === "open-ai-customer") {
+    state.aiMode = "customer";
+    state.aiOpen = true;
+    render();
+    const input = document.querySelector("#ai-input");
+    if (input) input.focus();
+    return;
+  }
+
+  if (action === "preview-mood") {
+    state.moodSkin = id || "";
+    render();
+    return;
+  }
+
+  if (action === "clear-theme-search") {
+    state.themeSearch = "";
+    render();
+    return;
+  }
+
+  if (action === "shop-cat") {
+    const inModal = Boolean(button.closest("#inspect-dialog"));
+    const inDock = Boolean(button.closest(".rail-dock"));
+    if (state.view === "design") syncDetailsFormToDraft(current());
+    state.shopCategory = id || "";
+    state.railCat = 0;
+    say(state.shopCategory ? `Filtered to ${state.shopCategory}.` : "Showing all items.");
+    render();
+    const scope = inModal ? document.querySelector("#inspect-dialog") : document.querySelector("#main");
+    const container = scope && scope.querySelector(inDock ? ".rail-dock" : ".store-browse-cats");
+    const nextBtn = container && [...container.querySelectorAll('[data-action="shop-cat"]')].find((el) => (el.dataset.id || "") === state.shopCategory);
+    if (nextBtn) nextBtn.focus();
+    return;
+  }
+
+  if (action === "shop-instock") {
+    if (state.view === "design") syncDetailsFormToDraft(current());
+    state.shopInStockOnly = !state.shopInStockOnly;
+    state.railCat = 0;
+    render();
+    return;
+  }
+
+  if (action === "shop-reset-filter") {
+    if (state.view === "design") syncDetailsFormToDraft(current());
+    resetShopBrowseFilters();
+    render();
+    return;
+  }
+
   if (action === "ai-mode") {
-    state.aiMode = id === "seller" ? "seller" : "customer";
+    state.aiMode = id === "seller" && state.role === "owner" ? "seller" : "customer";
     render();
     return;
   }
@@ -2974,15 +3591,17 @@ function onAction(event) {
   if (action === "ai-apply-draft") {
     const msg = state.aiMessages[Number(id)];
     const patch = msg?.draftPatch;
-    if (patch && state.role === "owner") {
-      const shop = current();
+    if (patch && state.role === "owner" && state.session?.shopId && (!msg.shopId || msg.shopId === state.session.shopId)) {
+      const shop = state.shops[state.session.shopId];
+      if (!shop) return;
       applyThemeSkinOnly(shop, patch.skin);
       applyFrameChoice(shop, patch.frame);
-      if (patch.story) {
+      if (patch.story && (!shop.hasCustomContent || !shop.design.story)) {
         shop.design.story = patch.story;
         shop.hasCustomContent = true;
       }
       shop.lastSaved = "AI draft preview applied";
+      state.aiOpen = false;
       state.view = "design";
       syncHash();
       say(`Previewing ${patch.skinLabel} + ${patch.frameLabel} in Draft. Live shop unchanged until Publish.`);
@@ -3102,7 +3721,8 @@ function onAction(event) {
     const tryout = document.querySelector(".live-tryout-section");
     runScoped(tryout, () => {
       state.showcaseNiche = id;
-      state.railCat = 0;
+      state.moodSkin = "";
+      resetShopBrowseFilters();
       render();
     });
     return;
@@ -3227,28 +3847,6 @@ function onAction(event) {
     return;
   }
 
-  if (action === "rail-cat") {
-    const stage = button.closest(".rail-stage");
-    const track = stage && stage.querySelector(".rail-track");
-    const cat = button.dataset.cat;
-    state.railCat = Number(button.dataset.idx || "0");
-    if (stage) {
-      for (const p of stage.querySelectorAll(".dock-pill")) {
-        if (p === button) p.setAttribute("aria-current", "true");
-        else p.removeAttribute("aria-current");
-      }
-    }
-    if (track && cat) {
-      const target = [...track.querySelectorAll(".rail-item")].find((el) => el.dataset.cat === cat);
-      if (target) {
-        const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        const left = target.offsetLeft - (track.clientWidth - target.offsetWidth) / 2;
-        track.scrollTo({ left: Math.max(0, left), behavior: reduced ? "auto" : "smooth" });
-      }
-    }
-    return;
-  }
-
   if (action === "tpl-tab" && BUILTIN_PAGES.includes(id)) {
     const host = button.closest(".tpl") || document.querySelector("#main");
     runScoped(host, () => {
@@ -3262,7 +3860,26 @@ function onAction(event) {
     const preset = PRESET_GALLERY.find((p) => p.key === key);
     if (preset) {
       state.inspectKey = preset.key;
+      state.inspectOverride = null;
       state.tplTab = "storefront";
+      resetShopBrowseFilters();
+      syncDialog();
+      wireRails(document.querySelector("#inspect-dialog"));
+    }
+    return;
+  }
+
+  if (action === "inspect-brief-advice") {
+    const advice = state.briefAdvice;
+    if (advice && advice.presetKey) {
+      state.inspectKey = advice.presetKey;
+      state.inspectOverride = {
+        skin: advice.skin,
+        frame: advice.frame,
+        skinLabel: advice.skinLabel,
+      };
+      state.tplTab = "storefront";
+      resetShopBrowseFilters();
       syncDialog();
       wireRails(document.querySelector("#inspect-dialog"));
     }
@@ -3286,11 +3903,69 @@ function onAction(event) {
   }
 
   if (action === "sample-brief") {
+    if (key === "handmade-craft") {
+      state.brief = "I sell handmade mud stoneware mugs, carved peachwood lucky amulets, pressed botanical earrings, and hammered stacking rings — warm terracotta vibe with a story sidebar.";
+      state.briefAdvice = buildBriefAdvice(state.brief);
+      state.suggestionKey = state.briefAdvice.presetKey;
+      render();
+      return;
+    }
     const preset = PRESET_GALLERY.find((p) => p.key === key);
     if (preset) {
       state.brief = preset.prompt;
       state.suggestionKey = preset.key;
+      state.briefAdvice = buildBriefAdvice(preset.prompt);
       render();
+    }
+    return;
+  }
+
+  if (action === "apply-brief-advice") {
+    const advice = state.briefAdvice;
+    if (advice && state.role === "owner") {
+      const shop = current();
+      // Preserve existing shop name, products, and stock — only update theme skin, layout frame, and story if empty
+      applyThemeSkinOnly(shop, advice.skin);
+      applyFrameChoice(shop, advice.frame);
+      if (advice.draftStory && (!shop.hasCustomContent || !shop.design.story)) {
+        shop.design.story = advice.draftStory;
+      }
+      shop.lastSaved = "AI theme match applied to draft";
+      state.view = "design";
+      syncHash();
+      say(`Applied ${advice.skinLabel} + ${advice.frameLabel} to your draft without touching your products.`);
+      render();
+    }
+    return;
+  }
+
+  if (action === "open-ai-from-brief") {
+    state.aiMode = state.role === "owner" ? "seller" : "customer";
+    state.aiOpen = true;
+    render();
+    if (state.brief.trim()) {
+      submitAiQuery(state.brief.trim());
+    }
+    return;
+  }
+
+  if (action === "copy-customer-link") {
+    const slug = button.dataset.slug || current().slug;
+    const url = `${window.location.origin}${window.location.pathname}#/shop/${encodeURIComponent(slug)}`;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      navigator.clipboard.writeText(url).then(() => {
+        state.copiedUrl = true;
+        say(`Copied customer link for mainsite.com/${slug}.`);
+        render();
+        setTimeout(() => {
+          state.copiedUrl = false;
+          render();
+        }, 1800);
+      }).catch(() => {
+        say(`Customer link: ${url}`);
+      });
+    } else {
+      say(`Customer link: ${url}`);
     }
     return;
   }
@@ -3298,7 +3973,13 @@ function onAction(event) {
   if (action === "use-preset") {
     const preset = PRESET_GALLERY.find((p) => p.key === key);
     if (preset) {
+      const override = state.inspectOverride;
       applyPresetToShop(preset);
+      if (override) {
+        const shop = current();
+        if (override.skin) applyThemeSkinOnly(shop, override.skin);
+        if (override.frame) applyFrameChoice(shop, override.frame);
+      }
       closeInspect();
       state.view = "design";
       syncHash();
@@ -3310,8 +3991,14 @@ function onAction(event) {
   if (action === "preview-subpage") {
     const preset = PRESET_GALLERY.find((p) => p.key === key);
     if (preset) {
+      const override = state.inspectOverride;
       closeInspect();
-      state.previewShop = sampleFromPreset(preset);
+      resetShopBrowseFilters();
+      state.previewShop = sampleShopForPreset(preset);
+      if (override) {
+        if (override.skin) applyThemeSkinOnly(state.previewShop, override.skin);
+        if (override.frame) applyFrameChoice(state.previewShop, override.frame);
+      }
       state.liveSlug = state.previewShop.slug;
       state.view = "live-shop";
       render();
@@ -3352,6 +4039,7 @@ function onAction(event) {
     shop.lastSaved = "Published live";
     shop.published = snapshotPublished(shop);
     state.previewShop = null;
+    resetShopBrowseFilters();
     state.liveSlug = shop.slug;
     state.view = "live-shop";
     syncHash();
@@ -3362,6 +4050,9 @@ function onAction(event) {
 
   if (action === "switch-live") {
     state.previewShop = null;
+    state.aiOpen = false;
+    state.tplTab = "storefront";
+    resetShopBrowseFilters();
     state.liveSlug = button.dataset.slug || current().published?.slug || "";
     state.view = "live-shop";
     syncHash();
@@ -3391,6 +4082,7 @@ function onAction(event) {
     state.active = id;
     state.role = "owner";
     state.view = "design";
+    resetShopBrowseFilters();
     syncHash();
     render();
   }
@@ -3398,19 +4090,70 @@ function onAction(event) {
 
 function matchPresetFromText(raw) {
   const v = String(raw || "").toLowerCase();
+  // 1. Product & category keywords ALWAYS take priority over color words
+  //    (so "hiking product in grey color" matches Outdoor & Hiking + Grey color, not Noir Form!)
   if (/\b(pet|pets|cat|cats|dog|dogs|animal|paw|paws|puppy|kitten|leash)\b/.test(v)) return PRESET_GALLERY.find((p) => p.key === "style-pet");
   if (/\b(cartoon|anime|sticker|stickers|toy|toys|plush|cute|pop|comic|illustration)\b/.test(v)) return PRESET_GALLERY.find((p) => p.key === "style-cartoon");
-  if (/\b(water|ocean|sea|fish|seafood|prawn|surf|dive|swim|coastal|beach)\b/.test(v)) return PRESET_GALLERY.find((p) => p.key === "style-water");
+  if (/\b(fish|seafood|prawn|oyster|sashimi|surf|dive|swim|coastal|beach|water sport|water-sport)\b/.test(v)) return PRESET_GALLERY.find((p) => p.key === "style-water");
   if (/\b(christmas|xmas|holiday|festival|festive|gift|hamper|new year|winter)\b/.test(v)) return PRESET_GALLERY.find((p) => p.key === "style-holiday");
-  if (/\b(black|white|grey|gray|mono|monochrome|cool|streetwear|minimalist|dark|tech)\b/.test(v)) return PRESET_GALLERY.find((p) => p.key === "style-mono");
-  if (/\b(nature|outdoor|hike|hiking|camp|veggie|vegetable|fruit|fruits|farm|organic|harvest|cherry|orange)\b/.test(v)) return PRESET_GALLERY.find((p) => p.key === "style-nature");
+  if (/\b(nature|outdoor|hike|hiking|camp|camping|trail|veggie|vegetable|fruit|fruits|farm|organic|harvest|cherry|orange)\b/.test(v)) return PRESET_GALLERY.find((p) => p.key === "style-nature");
   if (/\b(muji|furniture|coffee|mug|mugs|ceramic|pottery|cloth|clothing|linen|handmade|craft)\b/.test(v)) return PRESET_GALLERY.find((p) => p.key === "style-muji");
+  if (/\b(streetwear|tech|architectural|gadget)\b/.test(v)) return PRESET_GALLERY.find((p) => p.key === "style-mono");
+  // 2. Layout keywords
   if (/\b(bento|grid|split)\b/.test(v)) return PRESET_GALLERY.find((p) => p.key === "layout-bento");
   if (/\b(rail|horizontal|runway|lookbook)\b/.test(v)) return PRESET_GALLERY.find((p) => p.key === "layout-showroom");
+  // 3. Pure color/mood fallback when no product category was mentioned
+  if (/\b(water|ocean|sea)\b/.test(v)) return PRESET_GALLERY.find((p) => p.key === "style-water");
+  if (/\b(black|white|grey|gray|mono|monochrome|cool|minimalist|dark)\b/.test(v)) return PRESET_GALLERY.find((p) => p.key === "style-mono");
   const fallbackTheme = suggestTheme(v);
   if (fallbackTheme === "bloom") return PRESET_GALLERY.find((p) => p.key === "style-nature");
   if (fallbackTheme === "field") return PRESET_GALLERY.find((p) => p.key === "style-muji");
   return PRESET_GALLERY[0];
+}
+
+function buildBriefAdvice(rawText) {
+  const text = String(rawText || "").trim();
+  const preset = matchPresetFromText(text) || PRESET_GALLERY[0];
+  const sellerIntent = parseSellerIntent(text);
+  const tagIntent = parseCustomerIntent(text);
+  const isHandmadeCraft = /\b(mud|clay|amulet|charm|earring|earrings|ring|rings|jewelry|jewellery|shibori|candle)\b/i.test(text);
+
+  const skinId = sellerIntent.skin || (isHandmadeCraft ? "terracotta" : preset.skin || "muji");
+  const frameId = normalizeFrameId(sellerIntent.frame || (isHandmadeCraft ? "story-sidebar" : preset.variant || "split-left"));
+  const skinMeta = THEME_SKINS_META.find((s) => s.id === skinId) || THEME_SKINS_META[0];
+  const frameMeta = FRAME_RECIPES.find((f) => f.id === frameId) || FRAME_RECIPES[0];
+
+  const tags = tagIntent.tags.length
+    ? tagIntent.tags.slice(0, 6)
+    : isHandmadeCraft
+      ? ["handmade", "clay", "amulet", "earrings", "rings", "small-batch"]
+      : [];
+
+  const hasCustomSkin = Boolean(sellerIntent.skin && sellerIntent.skin !== preset.skin);
+  const reason = isHandmadeCraft
+    ? `Detected handmade craft items (${tags.join(", ")}). Paired ${skinMeta.label} warmth with ${frameMeta.label} so your maker story sits right beside your craft catalog.`
+    : hasCustomSkin
+      ? `Combined ${preset.name} with your requested ${skinMeta.label} color theme and ${frameMeta.label} layout.`
+      : `Matched ${skinMeta.label} palette with ${frameMeta.label} based on your description (${preset.tagline}).`;
+
+  const draftStory = isHandmadeCraft
+    ? "Small-batch neighbourhood craft bench making handmade mud pottery, carved amulets, botanical earrings, and hammered rings with free local pickup and direct QR checkout."
+    : "";
+
+  return {
+    presetKey: isHandmadeCraft ? "" : preset.key,
+    presetName: isHandmadeCraft ? "Handmade Craft & Terracotta Studio" : preset.name,
+    niche: isHandmadeCraft ? "handmade" : preset.niche,
+    coverPhoto: isHandmadeCraft ? "./photos/craft-handmade-amulet.jpg" : preset.coverPhoto,
+    skin: skinMeta.id,
+    skinLabel: skinMeta.label,
+    skinAccent: skinMeta.accent,
+    frame: frameMeta.id,
+    frameLabel: frameMeta.label,
+    reason,
+    draftStory,
+    tags,
+  };
 }
 
 function onSubmit(event) {
@@ -3467,8 +4210,17 @@ function onSubmit(event) {
     event.preventDefault();
     const text = form.querySelector("#brief").value.trim();
     state.brief = text;
-    const preset = matchPresetFromText(text);
-    state.suggestionKey = preset ? preset.key : "";
+    if (text) {
+      state.briefAdvice = buildBriefAdvice(text);
+      state.suggestionKey = state.briefAdvice.presetKey;
+      state.moodSkin = state.briefAdvice.skin;
+      if (state.briefAdvice.niche && ["clothing", "fruits", "mono", "holiday", "water", "cartoon", "pet"].includes(state.briefAdvice.niche)) {
+        state.showcaseNiche = state.briefAdvice.niche;
+      }
+    } else {
+      state.briefAdvice = null;
+      state.suggestionKey = "";
+    }
     render();
     return;
   }
@@ -3561,6 +4313,7 @@ function saveProduct(form) {
     sellBy: form.querySelector("#sell-by").value,
     photo: state.pendingProductPhoto || defaultPhotoFor(shop),
     tags,
+    photoTags: [...tags],
   });
   state.pendingProductPhoto = "";
   shop.hasCustomContent = true;
