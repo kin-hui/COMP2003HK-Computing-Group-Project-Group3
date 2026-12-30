@@ -79,9 +79,9 @@ Free English storefront builder and sub-page host (`mainsite.com/<shopslug>`) fo
 ### 8 Modular Work Pieces (Per-Piece AI Handoff Guides)
 
 1. [P1 — Host Shell, Auth & Account](modules/p1-host-auth/README.md) *(Kenson — Lead)*
-2. [P2 — Storefront Builder, 17 Themes & 16 Frames](modules/p2-builder-themes/README.md) *(Kenson — Lead)*
+2. [P2 — Storefront Builder, 17 Themes, 16 Frames & AI](modules/p2-builder-themes/README.md) *(Kenson — Lead)*
 3. [P3 — Catalog, Stock & Seller Promos](modules/p3-catalog-stock/README.md) *(Terry)*
-4. [P4 — Discovery & AI Copilot](modules/p4-discovery-ai/README.md) *(Terry)*
+4. [P4 — Discovery, Filters & Product Detail UX](modules/p4-discovery-ai/README.md) *(Terry — non-AI; AI handled by Kenson)*
 5. [P5 — Cart, Orders, Seller QR & Fulfilment](modules/p5-orders-qr/README.md) *(KaCFung)*
 6. [P6 — Seller Sales & Earnings Report](modules/p6-seller-reports/README.md) *(KaCFung)*
 7. [P7 — Notifications & Buyer Order Tracking](modules/p7-notifications/README.md) *(sftang2026-plymouth)*

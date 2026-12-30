@@ -42,3 +42,4 @@ node shop-studio/check.mjs
 - **Clean new-shop baseline:** Separate showcase demo shops from newly created real shops so real owners start with zero fake sales, zero fake pending receipts, and an empty catalog (or explicitly opted-in starter items).
 - **Publish readiness gate:** Before Publish goes live, automatically validate: valid shop name & unique slug, ≥1 in-stock priced product, complete pickup/delivery details (including editable delivery note), and ≥1 enabled payment method with an actual uploaded QR image.
 - **Durable cover & QR media:** Replace ephemeral `blob:` URLs with durable shared media storage so external customers always see the seller's cover photo and real payment QR.
+- **All AI Features (owned by Kenson):** Own Customer AI Helper, Seller AI Copilot, AI Theme Advisor, direct AI-to-Product-Detail links, and buyer **Visual / Photo Search** (`shop-studio/modules/ai-assistant.js`, `contracts/ai-capabilities.js`, `worker/`).
