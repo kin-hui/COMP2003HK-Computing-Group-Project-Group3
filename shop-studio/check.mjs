@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { THEMES, BUILTIN_PAGES, suggestTheme, slugifyShop, centsFromPrice, stockQty, sumCents } from "./studio.js";
+import { THEMES, BUILTIN_PAGES, suggestTheme, slugifyShop, centsFromPrice, stockQty, sumCents, filterAndSortProducts } from "./studio.js";
 import {
   FRAME_RECIPES,
   THEME_SKINS_META,
@@ -295,4 +295,48 @@ assert.equal(p6Report.expiringSellByAlerts.length, 1);
 assert.throws(() => getSellerReport(ngoAdmin, "shopA", { orders: [], products: [] }), (err) => err.code === 403);
 assert.throws(() => getSellerReport(sellerB, "shopA", { orders: [], products: [] }), (err) => err.code === 403);
 
-console.log("shop-studio checks passed (helpers + 17 themes + 16 frames + 2-shop contract + AI capabilities + free AI assistant + phase-1 auth + p6 reports)");
+/* 7. Storefront Category, Filter & Sort (Applies to Every Shop Page & All 16 Frames) */
+const sampleProducts = [
+  { id: "p1", name: "Clay Amulet", category: "Charms", cents: 24000, qty: 6, tags: ["handmade", "clay"] },
+  { id: "p2", name: "Indigo Candle", category: "Candles", cents: 18000, qty: 0, tags: ["soy", "indigo"] },
+  { id: "p3", name: "Ceramic Earrings", category: "Jewelry", cents: 19500, qty: 2, tags: ["handmade", "gift"] },
+  { id: "p4", name: "Beaded Strap", category: "Charms", cents: 12000, qty: 8, tags: ["bead", "charm"] },
+];
+const sampleSales = [
+  { product: "Ceramic Earrings", qty: 5 },
+  { product: "Clay Amulet", qty: 2 },
+];
+assert.deepEqual(
+  filterAndSortProducts(sampleProducts, { category: "Charms" }).map((p) => p.id),
+  ["p1", "p4"],
+);
+assert.deepEqual(
+  filterAndSortProducts(sampleProducts, { inStockOnly: true }).map((p) => p.id),
+  ["p1", "p3", "p4"],
+);
+assert.deepEqual(
+  filterAndSortProducts(sampleProducts, { query: "indigo" }).map((p) => p.id),
+  ["p2"],
+);
+assert.deepEqual(
+  filterAndSortProducts(sampleProducts, { sort: "price-asc" }).map((p) => p.id),
+  ["p4", "p2", "p3", "p1"],
+);
+assert.deepEqual(
+  filterAndSortProducts(sampleProducts, { sort: "price-desc" }).map((p) => p.id),
+  ["p1", "p3", "p2", "p4"],
+);
+assert.deepEqual(
+  filterAndSortProducts(sampleProducts, { sort: "hot", sales: sampleSales }).map((p) => p.id),
+  ["p3", "p1", "p4", "p2"],
+);
+assert.deepEqual(
+  filterAndSortProducts(sampleProducts, { sort: "hot", salesCounts: { "id:p4": 9 } }).map((p) => p.id),
+  ["p4", "p3", "p1", "p2"],
+);
+assert.deepEqual(
+  filterAndSortProducts([...sampleProducts, { id: "p5", name: "All-in-One Box", category: "All", cents: 30000, qty: 3 }], { category: "All" }).map((p) => p.id),
+  ["p5"],
+);
+
+console.log("shop-studio checks passed (helpers + 17 themes + 16 frames + 2-shop contract + AI capabilities + free AI assistant + phase-1 auth + storefront category/filter/sort + p6 reports)");
