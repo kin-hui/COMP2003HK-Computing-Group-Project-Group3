@@ -9,6 +9,7 @@ import {
   sumCents,
   filterAndSortProducts,
   toContractActor,
+  getRoleVisibility,
   publicShopUrl,
   evaluatePublishReadiness,
   extractPhotoSearchKeywords,
@@ -402,6 +403,23 @@ assert.deepEqual(toContractActor({ id: "acc-ngo", role: "ngo", shopId: null }), 
   shopId: null,
 });
 assert.deepEqual(toContractActor(null), { role: "customer", userId: "guest", shopId: null });
+const custVis = getRoleVisibility(null);
+assert.equal(custVis.canSeeLiveStorefront, true);
+assert.equal(custVis.canSeeCustomerAi, true);
+assert.equal(custVis.canSeeStudioNav, false);
+assert.equal(custVis.canSeeSellerCopilot, false);
+assert.equal(custVis.canSeeStudioTools, false);
+assert.equal(custVis.canSeeNgoConsole, false);
+
+const sellerVis = getRoleVisibility({ role: "owner", shopId: "seller1" });
+assert.equal(sellerVis.canSeeStudioNav, true);
+assert.equal(sellerVis.canSeeSellerCopilot, true);
+assert.equal(sellerVis.canSeeNgoConsole, false);
+
+const ngoVis = getRoleVisibility({ role: "ngo" });
+assert.equal(ngoVis.canSeeNgoConsole, true);
+assert.equal(ngoVis.canSeeStudioNav, false);
+assert.equal(ngoVis.canSeeSellerCopilot, false);
 assert.equal(publicShopUrl("mudandcharm"), "#/shop/mudandcharm");
 
 const blockedShop = {

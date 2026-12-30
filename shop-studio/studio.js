@@ -85,6 +85,27 @@ export function toContractActor(session) {
 }
 
 /**
+ * [P1 → P2/P3/P4/P5/P6/P7/P8/AI] Canonical 3-role UI visibility matrix (Customer vs Shop Owner vs NGO Admin).
+ * AI-SCOPE: public-read
+ */
+export function getRoleVisibility(roleOrSession) {
+  const actor = typeof roleOrSession === "string"
+    ? toContractActor({ role: roleOrSession })
+    : toContractActor(roleOrSession);
+  const r = actor.role;
+  return Object.freeze({
+    role: r,
+    canSeeLiveStorefront: true,
+    canSeeCustomerAi: true,
+    canSeeStudioNav: r === "seller",
+    canSeeOwnerPreviewBar: r === "seller" || r === "ngo_admin",
+    canSeeSellerCopilot: r === "seller",
+    canSeeNgoConsole: r === "ngo_admin",
+    canSeeStudioTools: r === "seller" || r === "ngo_admin",
+  });
+}
+
+/**
  * [P1 → P2/P5/P7] Build the real deployed public customer URL for a shop slug.
  * AI-SCOPE: public-read
  */
@@ -2032,6 +2053,12 @@ function go(view) {
 let focusKey = "";
 
 function render() {
+  const vis = getRoleVisibility(state.session);
+  if (typeof document !== "undefined" && document.body) {
+    document.body.dataset.viewMode = (!vis.canSeeStudioTools && state.view === "live-shop")
+      ? "customer-live"
+      : "studio";
+  }
   paintSessionBar();
   paintNav();
   const main = document.querySelector("#main");
@@ -2058,6 +2085,7 @@ if (typeof window !== "undefined") {
       if (typeof fn === "function") window.openProductDetail = fn;
     },
     getContractActor: () => toContractActor(state.session),
+    getRoleVisibility: () => getRoleVisibility(state.session),
   });
 }
 
@@ -3469,12 +3497,16 @@ function renderAiDrawer() {
   }
   if (!state.aiOpen) return;
 
+  const vis = getRoleVisibility(state.session);
   const shop = current();
+  if (!vis.canSeeSellerCopilot && state.aiMode === "seller") {
+    state.aiMode = "customer";
+  }
   const contextLabel = state.aiMode === "customer"
     ? `Searching ${Object.values(state.shops).filter((s) => s.published).length} published neighbourhood shops`
-    : state.role === "owner" && shop
+    : vis.canSeeSellerCopilot && shop
       ? `Draft copilot for ${shop.name} (/${shop.slug})`
-      : "Sign in as a Shop Owner to preview draft edits";
+      : "Customer shopping assistant";
 
   const quickPrompts = state.aiMode === "customer"
     ? [
@@ -3504,20 +3536,20 @@ function renderAiDrawer() {
         h("button", { class: "ai-close-btn", "data-action": "ai-close", "aria-label": "Close AI Helper" }, ["✕"]),
       ]),
     ]),
-    h("div", { class: "ai-mode-bar", role: "group", "aria-label": "AI Assistant Mode" }, [
-      h("button", {
-        "data-action": "ai-mode",
-        "data-id": "customer",
-        "aria-pressed": String(state.aiMode === "customer"),
-      }, ["Customer Shopping"]),
-      h("button", {
-        "data-action": "ai-mode",
-        "data-id": "seller",
-        "aria-pressed": String(state.aiMode === "seller"),
-        disabled: state.role !== "owner",
-        title: state.role !== "owner" ? "Sign in as a Shop Owner to use Copilot" : "",
-      }, ["Shop Owner Copilot"]),
-    ]),
+    vis.canSeeSellerCopilot
+      ? h("div", { class: "ai-mode-bar", role: "group", "aria-label": "AI Assistant Mode" }, [
+          h("button", {
+            "data-action": "ai-mode",
+            "data-id": "customer",
+            "aria-pressed": String(state.aiMode === "customer"),
+          }, ["Customer Shopping"]),
+          h("button", {
+            "data-action": "ai-mode",
+            "data-id": "seller",
+            "aria-pressed": String(state.aiMode === "seller"),
+          }, ["Shop Owner Copilot"]),
+        ])
+      : null,
     h("div", { class: "ai-context-strip" }, [
       h("span", { class: "ai-context-text" }, [contextLabel]),
     ]),

@@ -4160,3 +4160,7 @@ h2,
   border: 1px solid var(--hairline-2026);
   background: var(--surface);
 }
+body[data-view-mode="customer-live"] [data-studio-only],
+body[data-view-mode="customer-live"] .studio-footer {
+  display: none;
+}

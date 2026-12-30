@@ -124,3 +124,15 @@ Because **Kenson owns all AI features** (`Customer AI Helper`, `Seller AI Copilo
    - Every notification & NGO directory/review record (`P7`/`P8`) MUST use stable structured keys (`shopId`, `slug`, `active`, `orderId`, `transition`, `channel`, `dedupKey`) and keep public directory/promos/reviews strictly separate from private order/receipt data.
 4. **Pure, Testable Exports:**
    - Keep business logic in pure ES module exports under `shop-studio/modules/<piece>.js` (no hidden globals, no reading state back from DOM text) and add assertions in `shop-studio/check.mjs` verifying the exact return shape.
+
+---
+
+## 8. Strict 3-Role Visibility & View Boundary Matrix (Customer vs. Shop Owner vs. NGO Admin)
+
+Every screen, button, menu item, and API/service call across **P1–P8** MUST follow this exact visibility boundary (enforced in `getRoleVisibility(role)` in `shop-studio/studio.js` and `contracts/types-and-events.js`):
+
+| Role | What They **CAN** See & Do | What They MUST **NEVER** See (`403` / Hidden) |
+| --- | --- | --- |
+| **Customer** (`customer` — guest or signed-in buyer on `#/shop/<slug>`) | Published storefront, Live Stock, Product Detail, Per-Shop Cart (`Bag`), Pickup & Delivery, QR Checkout & Receipt Upload, **their own** private Order Confirmation & Order-Status Tracking (`P7`), public ratings/comments, **Customer AI Shopping Helper** (`Customer Shopping` mode only + Photo Search), Accessibility (`A-/A/A+`, High contrast). | Studio builder tabs (`Themes`, `Customize`, `Products`, `Payment & Publish`), unpublished drafts, `Shop Owner Copilot`, internal studio controls (`Reset demo data`, `Earlier mall demo`, owner preview bar), seller receipt queues, seller sales/earnings, other customers' orders/receipts, NGO Admin Console. |
+| **Shop Owner** (`seller` — strictly bound to `actor.shopId`) | **Own shop only:** Studio (`Themes`, `Customize`, `Products & Stock`, `Payment & Publish`), Owner Preview (`← Back to Studio`, `Copy customer link`), **own** private incoming orders & payment receipts, fulfilment transitions (`confirm / dispute / ready_or_delivering / completed / cancelled`), **own** P6 sales/earnings & stock alerts, `Shop Owner Copilot` (scoped to `actor.shopId`), official seller replies on own shop comments. | Any other shop's draft, private receipts, orders, customer lists, or sales/earnings (`403`), NGO Admin Console, platform-wide admin controls. |
+| **NGO Admin** (`ngo_admin`) | NGO Platform Console: provision/rename/remove partner shops, public shop directory, platform-wide promos, privacy-stripped abuse moderation inbox, and public published storefronts (`#/shop/<slug>`). | **ZERO access (`403`)** to any shop's private buyer receipts, private orders, buyer contact/addresses, or seller sales/earnings/revenue; never edits seller drafts, never uses `Shop Owner Copilot`, never confirms payments. |
