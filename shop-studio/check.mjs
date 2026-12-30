@@ -15,6 +15,7 @@ import { AI_CAPABILITIES, CAPABILITY_EFFECTS, createAiToolRunner } from "../cont
 import { parseCustomerIntent, parseSellerIntent, runHybridAssistant } from "./modules/ai-assistant.js";
 import { DEMO_ACCOUNTS, findDemoAccount } from "./modules/auth.js";
 import { createOrdersQrService } from "./modules/orders-qr.js";
+import { getSellerReport } from "./modules/seller-reports.js";
 
 /* 1. Core studio helpers */
 assert.deepEqual([...THEMES], ["field", "bloom"]);
@@ -309,7 +310,29 @@ const ord2 = p5.createOrder(buyer, { shopId: "shopA", productId: "p1", qty: 1 })
 p5.updateOrderStatus(sellerA, ord2.orderId, ORDER_STATUSES.CANCELLED);
 assert.equal(stockA, 3);
 
-/* 8. Storefront Category, Filter & Sort (Applies to Every Shop Page & All 16 Frames) */
+/* 8. P6 Seller Sales & Earnings Report Module */
+const p6Report = getSellerReport(sellerA, "shopA", {
+  orders: [
+    { orderId: "o1", shopId: "shopA", status: ORDER_STATUSES.SELLER_CONFIRMED, qty: 2, unitCentsSnapshot: 15000 },
+    { orderId: "o1", shopId: "shopA", status: ORDER_STATUSES.SELLER_CONFIRMED, qty: 2, unitCentsSnapshot: 15000 }, // duplicate ignored
+    { orderId: "o2", shopId: "shopA", status: ORDER_STATUSES.RECEIPT_UPLOADED, qty: 5, unitCentsSnapshot: 9900 }, // unconfirmed = HK$0
+    { orderId: "o3", shopId: "shopB", status: ORDER_STATUSES.COMPLETED, qty: 1, unitCentsSnapshot: 50000 }, // other shop ignored
+  ],
+  products: [
+    { productId: "p1", shopId: "shopA", name: "Low Item", qty: 2, sellBy: "2026-12-31" },
+    { productId: "p2", shopId: "shopA", name: "Healthy Item", qty: 10 },
+  ],
+  now: new Date("2026-12-28T00:00:00Z"),
+});
+assert.equal(p6Report.confirmedOrders, 1);
+assert.equal(p6Report.unitsSold, 2);
+assert.equal(p6Report.earningsCents, 30000);
+assert.equal(p6Report.lowStockAlerts.length, 1);
+assert.equal(p6Report.expiringSellByAlerts.length, 1);
+assert.throws(() => getSellerReport(ngoAdmin, "shopA", { orders: [], products: [] }), (err) => err.code === 403);
+assert.throws(() => getSellerReport(sellerB, "shopA", { orders: [], products: [] }), (err) => err.code === 403);
+
+/* 9. Storefront Category, Filter & Sort (Applies to Every Shop Page & All 16 Frames) */
 const sampleProducts = [
   { id: "p1", name: "Clay Amulet", category: "Charms", cents: 24000, qty: 6, tags: ["handmade", "clay"] },
   { id: "p2", name: "Indigo Candle", category: "Candles", cents: 18000, qty: 0, tags: ["soy", "indigo"] },
@@ -353,4 +376,4 @@ assert.deepEqual(
   ["p5"],
 );
 
-console.log("shop-studio checks passed (helpers + 17 themes + 16 frames + 2-shop contract + AI capabilities + free AI assistant + phase-1 auth + storefront category/filter/sort + p5 orders-qr)");
+console.log("shop-studio checks passed (helpers + 17 themes + 16 frames + 2-shop contract + AI capabilities + free AI assistant + phase-1 auth + p5 orders-qr + p6 reports + storefront category/filter/sort)");
