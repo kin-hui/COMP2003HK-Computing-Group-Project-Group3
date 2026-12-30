@@ -1488,8 +1488,19 @@ button.prompt-use { justify-self: start; min-block-size: 2rem; font-size: var(--
   gap: var(--space-xs);
 }
 .stock-photo-card {
-  grid-template-columns: 4.2rem 1fr;
+  grid-template-columns: 4.2rem minmax(0, 1fr);
   align-items: center;
+}
+.stock-info {
+  min-inline-size: 0;
+}
+.stock-photo-card .inner-row {
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.stock-photo-card .inner-row strong {
+  min-inline-size: 0;
+  flex: 1 1 8rem;
 }
 .stock-thumb, .summary-thumb, .row-thumb {
   inline-size: 4rem;
@@ -1514,12 +1525,17 @@ button.prompt-use { justify-self: start; min-block-size: 2rem; font-size: var(--
   font-weight: 700;
 }
 .stock-pill {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-inline-size: max-content;
   padding: var(--space-3xs) var(--space-xs);
   border-radius: var(--space-2xs);
   background: var(--emerald-tint);
   color: var(--emerald-ink);
   font-size: var(--text-xs);
   font-weight: 600;
+  white-space: nowrap;
 }
 .stock-pill.low { background: var(--warn-bg); color: var(--warn-ink); }
 .ship-option {
