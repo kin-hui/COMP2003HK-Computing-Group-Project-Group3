@@ -14,6 +14,7 @@ import { ROLES, ORDER_STATUSES, createContractStore } from "../contracts/types-a
 import { AI_CAPABILITIES, CAPABILITY_EFFECTS, createAiToolRunner } from "../contracts/ai-capabilities.js";
 import { parseCustomerIntent, parseSellerIntent, runHybridAssistant } from "./modules/ai-assistant.js";
 import { DEMO_ACCOUNTS, findDemoAccount } from "./modules/auth.js";
+import { createOrdersQrService } from "./modules/orders-qr.js";
 
 /* 1. Core studio helpers */
 assert.deepEqual([...THEMES], ["field", "bloom"]);
@@ -272,7 +273,43 @@ assert.equal(findDemoAccount("owner1@clothyoak.hk")?.shopId, "seller1");
 assert.equal(findDemoAccount("owner2@newmaker.hk")?.shopId, "seller2");
 assert.equal(findDemoAccount("unknown@example.com"), null);
 
-/* 7. Storefront Category, Filter & Sort (Applies to Every Shop Page & All 16 Frames) */
+/* 7. P5 Orders, Seller QR Receipt Privacy & Fulfilment Module */
+let stockA = 5;
+let confirmedCount = 0;
+const p5 = createOrdersQrService({
+  getProduct: (shopId, productId) => (shopId === "shopA" && productId === "p1" ? { cents: 8000, qty: stockA } : null),
+  reserveStock: (_s, _p, q) => {
+    if (stockA < q) return false;
+    stockA -= q;
+    return true;
+  },
+  releaseStock: (_s, _p, q) => { stockA += q; },
+  onPaymentConfirmed: () => { confirmedCount += 1; },
+});
+const buyer = { role: ROLES.CUSTOMER, userId: "cust-1" };
+assert.throws(() => p5.createOrder(ngoAdmin, { shopId: "shopA", productId: "p1", qty: 1 }), (err) => err.code === 403);
+assert.throws(() => p5.createOrder(buyer, { shopId: "shopA", productId: "p1", qty: 1, fulfilment: "delivery" }), (err) => err.code === 400);
+const ord1 = p5.createOrder(buyer, { shopId: "shopA", productId: "p1", qty: 2, idempotencyKey: "k1" });
+assert.equal(ord1.totalCents, 16000);
+assert.equal(stockA, 3);
+assert.equal(p5.createOrder(buyer, { shopId: "shopA", productId: "p1", qty: 2, idempotencyKey: "k1" }).orderId, ord1.orderId);
+assert.throws(() => p5.createOrder(buyer, { shopId: "shopA", productId: "p1", qty: 1, idempotencyKey: "k1" }), (err) => err.code === 409);
+assert.throws(() => p5.updateOrderStatus(sellerA, ord1.orderId, ORDER_STATUSES.COMPLETED), (err) => err.code === 409);
+p5.uploadReceipt(buyer, ord1.orderId, "receipt://private/1");
+assert.equal(p5.readReceipt(sellerA, ord1.orderId).receiptRef, "receipt://private/1");
+assert.throws(() => p5.readReceipt(sellerB, ord1.orderId), (err) => err.code === 403);
+assert.throws(() => p5.readReceipt(ngoAdmin, ord1.orderId), (err) => err.code === 403);
+assert.throws(() => p5.updateOrderStatus(sellerA, ord1.orderId, ORDER_STATUSES.READY_OR_DELIVERING), (err) => err.code === 409);
+p5.confirmPayment(sellerA, ord1.orderId);
+p5.confirmPayment(sellerA, ord1.orderId); // idempotent no-op
+assert.equal(confirmedCount, 1);
+assert.equal(p5.updateOrderStatus(sellerA, ord1.orderId, ORDER_STATUSES.COMPLETED).status, ORDER_STATUSES.COMPLETED);
+assert.throws(() => p5.updateOrderStatus(sellerA, ord1.orderId, ORDER_STATUSES.CANCELLED), (err) => err.code === 409);
+const ord2 = p5.createOrder(buyer, { shopId: "shopA", productId: "p1", qty: 1 });
+p5.updateOrderStatus(sellerA, ord2.orderId, ORDER_STATUSES.CANCELLED);
+assert.equal(stockA, 3);
+
+/* 8. Storefront Category, Filter & Sort (Applies to Every Shop Page & All 16 Frames) */
 const sampleProducts = [
   { id: "p1", name: "Clay Amulet", category: "Charms", cents: 24000, qty: 6, tags: ["handmade", "clay"] },
   { id: "p2", name: "Indigo Candle", category: "Candles", cents: 18000, qty: 0, tags: ["soy", "indigo"] },
@@ -316,4 +353,4 @@ assert.deepEqual(
   ["p5"],
 );
 
-console.log("shop-studio checks passed (helpers + 17 themes + 16 frames + 2-shop contract + AI capabilities + free AI assistant + phase-1 auth + storefront category/filter/sort)");
+console.log("shop-studio checks passed (helpers + 17 themes + 16 frames + 2-shop contract + AI capabilities + free AI assistant + phase-1 auth + storefront category/filter/sort + p5 orders-qr)");
