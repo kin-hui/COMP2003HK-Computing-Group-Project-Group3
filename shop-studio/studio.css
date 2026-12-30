@@ -3425,3 +3425,158 @@ html.contrast .mood-swatch-strip {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+
+/* =========================================================
+   7 DISTINCT THEME PERSONALITIES (Beyond Color: Type, Shape, Texture & Craft)
+   ========================================================= */
+
+/* 1. Muji Warm: Serene Japanese Craft (warm paper grain, soft rounded corners, calm airy tracking) */
+.tpl.skin-muji {
+  --t-radius: 1rem;
+  background: radial-gradient(circle at top right, #fffdf9 0%, var(--skin-muji-bg) 65%);
+}
+.tpl.skin-muji .savor-headline,
+.tpl.skin-muji .showroom-title,
+.tpl.skin-muji .inner-title {
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+.tpl.skin-muji .savor-card,
+.tpl.skin-muji .rail-item,
+.tpl.skin-muji .inner-card {
+  border-radius: 1rem;
+  border: 1px solid rgb(120 96 72 / 0.14);
+  box-shadow: 0 8px 24px rgb(80 62 42 / 0.04);
+}
+
+/* 2. Nature & Farm: Botanical Organic Market (editorial serif headings, leaf-pill CTAs, fresh meadow hairline) */
+.tpl.skin-nature .savor-headline,
+.tpl.skin-nature .showroom-title,
+.tpl.skin-nature .inner-title,
+.theme-card-2026.skin-nature .card-title-2026 {
+  font-family: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.tpl.skin-nature .savor-card,
+.tpl.skin-nature .inner-card {
+  border-radius: 1.15rem;
+  border: 1px solid rgb(35 71 48 / 0.15);
+  background: rgb(255 255 255 / 0.9);
+}
+.tpl.skin-nature button.primary,
+.tpl.skin-nature .savor-cta {
+  border-radius: 999px;
+}
+
+/* 3. Mono Cool: Brutalist Architectural Gallery (razor 2px corners, wide-tracked uppercase kickers, crisp 1px grid) */
+.tpl.skin-mono,
+.tpl.skin-mono .savor-card,
+.tpl.skin-mono .inner-card,
+.tpl.skin-mono .photo-frame,
+.tpl.skin-mono .rail-item,
+.tpl.skin-mono button,
+.theme-card-2026.skin-mono .desktop-window,
+.theme-card-2026.skin-mono .mini-ed-hero,
+.theme-card-2026.skin-mono .mini-ed-tile {
+  border-radius: 2px;
+}
+.tpl.skin-mono .tpl-kicker,
+.theme-card-2026.skin-mono .card-eyebrow {
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  font-weight: 700;
+}
+.tpl.skin-mono .savor-headline,
+.tpl.skin-mono .showroom-title {
+  text-transform: uppercase;
+  letter-spacing: -0.02em;
+  font-weight: 800;
+}
+.tpl.skin-mono .savor-card,
+.tpl.skin-mono .inner-card {
+  border: 1px solid #18181b;
+  box-shadow: none;
+}
+
+/* 4. Holiday & Festival: Scandinavian Editorial Festive (classic serif display, refined double-rule parchment card) */
+.tpl.skin-holiday .savor-headline,
+.tpl.skin-holiday .showroom-title,
+.tpl.skin-holiday .inner-title,
+.theme-card-2026.skin-holiday .card-title-2026 {
+  font-family: Georgia, "Palatino Linotype", "Times New Roman", serif;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.tpl.skin-holiday .savor-card,
+.tpl.skin-holiday .inner-card {
+  border-radius: 0.5rem;
+  border: 1px solid rgb(158 42 43 / 0.22);
+  box-shadow: inset 0 0 0 3px rgb(255 255 255 / 0.85), 0 8px 20px rgb(80 28 28 / 0.06);
+}
+.tpl.skin-holiday .tpl-kicker {
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+/* 5. Ocean & Water: Crisp Coastal Glass (seafoam-to-ice translucent gradient, frosted cards, fluid radii) */
+.tpl.skin-water {
+  background: linear-gradient(165deg, #f2f9fd 0%, #e4f2f9 55%, #f5fbfe 100%);
+}
+.tpl.skin-water .savor-card,
+.tpl.skin-water .inner-card,
+.tpl.skin-water .savor-hero-copy {
+  border-radius: 1.2rem;
+  background: rgb(255 255 255 / 0.78);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  backdrop-filter: blur(12px) saturate(150%);
+  border: 1px solid rgb(14 77 108 / 0.14);
+  box-shadow: 0 12px 30px rgb(14 77 108 / 0.07);
+}
+.tpl.skin-water .photo-frame {
+  border-radius: 0.95rem;
+}
+
+/* 6. Cartoon Pop: Playful Korean/Japanese Indie Zine (bold 2px ink outlines + hard comic offset shadow) */
+.tpl.skin-cartoon .savor-card,
+.tpl.skin-cartoon .inner-card,
+.tpl.skin-cartoon .rail-item,
+.theme-card-2026.skin-cartoon .desktop-window {
+  border: 2px solid #1b1b22;
+  border-radius: 1rem;
+  box-shadow: 4px 4px 0 #1b1b22;
+  background: #ffffff;
+}
+.tpl.skin-cartoon .savor-headline,
+.tpl.skin-cartoon .showroom-title,
+.theme-card-2026.skin-cartoon .card-title-2026 {
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+.tpl.skin-cartoon button.primary,
+.tpl.skin-cartoon .savor-cta,
+.tpl.skin-cartoon .stock-pill {
+  border: 2px solid #1b1b22;
+  box-shadow: 2px 2px 0 #1b1b22;
+  font-weight: 700;
+}
+
+/* 7. Pet Corner: Cozy Neighbourhood Boutique (extra-plush rounded corners, warm biscuit surface, friendly stitched accent) */
+.tpl.skin-pet {
+  background: linear-gradient(180deg, #fdf8f2 0%, #f9efe3 100%);
+}
+.tpl.skin-pet .savor-card,
+.tpl.skin-pet .inner-card,
+.tpl.skin-pet .rail-item {
+  border-radius: 1.4rem;
+  border: 1.5px dashed rgb(184 93 51 / 0.28);
+  background: #fffdfb;
+  box-shadow: 0 10px 24px rgb(156 84 44 / 0.06);
+}
+.tpl.skin-pet .photo-frame {
+  border-radius: 1.1rem;
+}
+.tpl.skin-pet button.primary,
+.tpl.skin-pet .savor-cta {
+  border-radius: 999px;
+}
