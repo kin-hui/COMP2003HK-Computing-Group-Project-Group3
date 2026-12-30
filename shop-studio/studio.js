@@ -3171,37 +3171,47 @@ function liveShopView() {
     ]);
   }
 
+  const isStudioUser = Boolean(state.session);
   return h("div", { class: "live-subpage-shell" }, [
-    h("div", { class: "subpage-banner" }, [
-      h("div", { class: "subpage-route" }, [
-        h("span", { class: "route-pill" }, [state.previewShop ? "Theme Sample Preview (Draft untouched)" : "Customer View · Public Storefront"]),
-        h("code", { class: "route-code" }, [`mainsite.com/${shop.slug}`]),
-      ]),
-      h("div", { class: "actions" }, [
-        ...publishedShops.map((item) => h("button", {
-          class: !state.previewShop && item.slug === shop.slug ? "chip is-on" : "chip",
-          "data-action": "switch-live",
-          "data-slug": item.slug,
-        }, [`/${item.slug}`])),
-        !state.previewShop
-          ? h("button", {
+    isStudioUser
+      ? h("div", { class: "subpage-banner" }, [
+          h("div", { class: "subpage-route" }, [
+            h("span", { class: "route-pill" }, [state.previewShop ? "Theme Sample Preview (Draft untouched)" : "Owner Preview · Live Storefront"]),
+            h("code", { class: "route-code" }, [publicShopUrl(shop.slug)]),
+          ]),
+          h("div", { class: "actions" }, [
+            ...publishedShops.map((item) => h("button", {
+              class: !state.previewShop && item.slug === shop.slug ? "chip is-on" : "chip",
+              "data-action": "switch-live",
+              "data-slug": item.slug,
+            }, [`/${item.slug}`])),
+            !state.previewShop
+              ? h("button", {
+                  class: "chip",
+                  "data-action": "copy-customer-link",
+                  "data-slug": shop.slug,
+                }, [state.copiedUrl ? "Customer link copied ✓" : "Copy customer link"])
+              : null,
+            h("button", {
               class: "chip",
-              "data-action": "copy-customer-link",
-              "data-slug": shop.slug,
-            }, [state.copiedUrl ? "Customer link copied ✓" : "Copy customer link"])
-          : null,
-        h("button", {
-          class: "chip",
-          "data-action": "open-ai-customer",
-        }, ["Ask AI about items ↗"]),
-        state.session
-          ? h("button", { "data-go": state.role === "ngo" ? "shops" : "home" }, ["← Back to Studio"])
-          : h("button", { class: "primary", "data-action": "go-login" }, ["Shop Owner? Sign in"]),
-      ]),
-    ]),
+              "data-action": "open-ai-customer",
+            }, ["Ask AI about items ↗"]),
+            h("button", { "data-go": state.role === "ngo" ? "shops" : "home" }, ["← Back to Studio"]),
+          ]),
+        ])
+      : null,
     h("div", { class: "live-store-wrap" }, [
       storefront(shop, state.tplTab, true),
     ]),
+    !isStudioUser
+      ? h("div", { class: "customer-shop-bar" }, [
+          h("span", { class: "slot-meta" }, [`${shop.design.title || shop.name} · Hosted free by 2003 NGO (HK$0 platform fee)`]),
+          h("div", { class: "actions" }, [
+            h("button", { class: "chip", "data-action": "open-ai-customer" }, ["Ask AI about items ↗"]),
+            h("button", { class: "chip", "data-action": "go-login" }, ["Shop Owner? Sign in"]),
+          ]),
+        ])
+      : null,
   ]);
 }
 
