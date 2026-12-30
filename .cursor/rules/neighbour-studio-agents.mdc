@@ -49,4 +49,5 @@ Follow this as a standard practice so `git log --oneline` stays easy to read and
 
 ## Integration
 
-Preserve immutable `shopId` as the business key. Slugs are public routes only. Unknown or removed `#/shop/<slug>` must Not Found — never fall back to another shop. Respect draft vs published isolation for live buyer routes.
+- Preserve immutable `shopId` as the business key. Slugs are public routes only. Unknown or removed `#/shop/<slug>` must Not Found — never fall back to another shop. Respect draft vs published isolation for live buyer routes.
+- **Clear integration comments & AI-readable exports (Mandatory):** Every exported function in `shop-studio/modules/*.js` MUST include a concise JSDoc comment with its piece tag (e.g., `// [P5 → P6/P7/AI]`), exact input/return JSON shape, error codes, and an `// AI-SCOPE: public-read | seller-scoped-read | not agent-exposed` tag. Return pure JSON-serializable objects keyed by `shopId`/`productId`/`orderId` using controlled `TAG_TAXONOMY` tags and stable `data-action`/`data-shop-id`/`data-product-id` UI hooks so Kenson's AI and host shell connect cleanly without DOM scraping.

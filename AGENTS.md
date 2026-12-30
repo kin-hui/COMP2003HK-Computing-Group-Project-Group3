@@ -105,3 +105,22 @@ Every teammate (`P1`–`P8`) must prioritize closing the gaps listed in Section 
 | **KaCFung** (`@KaCFung`) | **P5 & P6** | `orders-qr.js` & `seller-reports.js` merged to `main` + unit tests | Fix 4 P5/P6 integration bugs, multi-item orders, **Per-Shop Cart UI (`Bag`)**, **Pickup & Delivery form**, **Real Seller QR Checkout & Receipt Upload**, **Connected Seller Receipt Queue & Fulfilment**, wire **P6 Sales Report** (merchandise vs delivery) | **27%** | **25%** |
 | **Terry** | **P3 & P4** *(non-AI)* | `feat/p3-catalog-stock` (`catalog.js`, product CRUD, sell-by, promos, stock reserve/release, seller catalog UI) | Merge & reconcile P3 with `main`, full product editing/descriptions/variants, live stock sync, **reusable Product Detail view (with Add-to-Cart hook across all 16 frames)**, Live Stock tab UX, storefront promo badges & promo/tag filters | **23%** | **22%** |
 | **sftang2026-plymouth** | **P7 & P8** | Pending initial branch | **Buyer Order Confirmation & Private Order-Status Tracking page**, **P7 Notifications** (guest follow-up + seller receipt alert, deduplicated), **P8 NGO Partner Provisioning** (auto-bind usable owner account + slug rename/remove directory), then reviews/comments & moderation inbox | **23%** | **22%** |
+
+---
+
+## 7. Integration Comments, Stable Hooks & AI-Readable Data Standard (Mandatory for All Pieces)
+
+Because **Kenson owns all AI features** (`Customer AI Helper`, `Seller AI Copilot`, `AI Theme Advisor`, `Visual/Photo Search`) and integrates all 8 pieces, every teammate (and their AI agent) MUST follow these 4 rules so modules plug together cleanly and the AI can read your data reliably without scraping the DOM:
+
+1. **Clear Integration Comments (JSDoc + Piece Tags):**
+   - Put a concise JSDoc header on every exported function and service method stating its **piece integration tag** (e.g., `// [P3 → P2/P4/P5/AI]`), exact input fields, exact return JSON shape, and error codes (`400`, `403`, `404`, `409`).
+   - Add a `// AI-SCOPE: public-read` or `// AI-SCOPE: seller-scoped-read` or `// AI-SCOPE: not agent-exposed` tag on every exported function so Kenson's AI runner (`contracts/ai-capabilities.js`) knows immediately what it may safely call.
+2. **Normalized IDs & Stable Connection Hooks:**
+   - Always key data by immutable `shopId`, `productId`, and `orderId` (never by mutable `slug` or display name) and use canonical contract roles (`customer`, `seller`, `ngo_admin`).
+   - Expose clean, named exported hooks for cross-piece UI connections (e.g., `openProductDetail(shopId, productId)`, `addToCart(shopId, productId, qty)`, `getOrderStatusView(token)`) and use stable `data-action` / `data-shop-id` / `data-product-id` attributes on interactive UI elements.
+3. **Structured AI-Readable Data & `TAG_TAXONOMY` Tags:**
+   - Every public product, variant, promo, and photo (`P3`/`P4`) MUST include structured `tags` and `photoTags` from `TAG_TAXONOMY` in `contracts/ai-capabilities.js` plus normalized fields (`shopId`, `productId`, `name`, `description`, `category`, `cents`, `effectiveCents`, `qty`, `sellBy`, `promoBadge`).
+   - Every order & seller report (`P5`/`P6`) MUST return pure JSON-serializable integer-cent objects (`merchandiseSubtotalCents`, `deliveryFeeCents`, `totalCents`, `lowStockAlerts`, `expiringSellByAlerts`) with **zero buyer PII** in summary/AI payloads and strict `actor.shopId` scoping (`403` for NGO Admin / other sellers).
+   - Every notification & NGO directory/review record (`P7`/`P8`) MUST use stable structured keys (`shopId`, `slug`, `active`, `orderId`, `transition`, `channel`, `dedupKey`) and keep public directory/promos/reviews strictly separate from private order/receipt data.
+4. **Pure, Testable Exports:**
+   - Keep business logic in pure ES module exports under `shop-studio/modules/<piece>.js` (no hidden globals, no reading state back from DOM text) and add assertions in `shop-studio/check.mjs` verifying the exact return shape.
