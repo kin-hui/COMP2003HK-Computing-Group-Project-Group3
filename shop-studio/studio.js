@@ -458,6 +458,7 @@ const state = {
   tplTab: "storefront",
   railCat: 0,
   inspectKey: "",
+  inspectOverride: null,
   active: "seller1",
   liveSlug: "",
   previewShop: null,
@@ -1823,6 +1824,10 @@ function syncDialog() {
     return;
   }
   const sample = sampleShopForPreset(preset);
+  if (state.inspectOverride) {
+    if (state.inspectOverride.skin) applyThemeSkinOnly(sample, state.inspectOverride.skin);
+    if (state.inspectOverride.frame) applyFrameChoice(sample, state.inspectOverride.frame);
+  }
   dialog.replaceChildren(
     h("div", { class: "manus-modal" }, [
       h("div", { class: "modal-stage" }, [
@@ -1877,6 +1882,7 @@ function syncDialog() {
 
 function closeInspect() {
   state.inspectKey = "";
+  state.inspectOverride = null;
   const dialog = document.querySelector("#inspect-dialog");
   if (dialog) {
     if (dialog.open) dialog.close();
@@ -1983,8 +1989,11 @@ function homeView() {
               h("div", { class: "ai-brief-top" }, [
                 h("img", { class: "rec-thumb", src: state.briefAdvice.coverPhoto, alt: "" }),
                 h("div", { class: "rec-copy" }, [
-                  h("span", { class: "tpl-kicker" }, [`AI Pick · ${state.briefAdvice.skinLabel} + ${state.briefAdvice.frameLabel}`]),
-                  h("strong", {}, [`Recommended: ${state.briefAdvice.presetName}`]),
+                  h("div", { class: "ai-brief-kicker" }, [
+                    h("span", { class: "swatch-dot", style: `background:${state.briefAdvice.skinAccent}` }),
+                    h("span", { class: "tpl-kicker" }, [`AI Pick · ${state.briefAdvice.skinLabel} + ${state.briefAdvice.frameLabel}`]),
+                  ]),
+                  h("strong", { class: "ai-brief-title" }, [`Recommended: ${state.briefAdvice.presetName}`]),
                   h("p", { class: "slot-meta" }, [state.briefAdvice.reason]),
                 ]),
               ]),
@@ -1998,9 +2007,9 @@ function homeView() {
                   ])
                 : null,
               h("div", { class: "actions" }, [
-                h("button", { class: "primary", "data-action": "apply-brief-advice" }, ["Apply AI theme, layout & story →"]),
+                h("button", { class: "primary", "data-action": "apply-brief-advice" }, [`Apply ${state.briefAdvice.skinLabel} theme & layout →`]),
                 state.briefAdvice.presetKey
-                  ? h("button", { "data-action": "inspect-preset", "data-key": state.briefAdvice.presetKey }, ["Preview 4 pages"])
+                  ? h("button", { "data-action": "inspect-brief-advice" }, [`Preview 4 pages in ${state.briefAdvice.skinLabel}`])
                   : null,
                 h("button", { class: "chip", "data-action": "open-ai-from-brief" }, ["Refine in AI Helper ↗"]),
               ]),
@@ -3622,6 +3631,23 @@ function onAction(event) {
     const preset = PRESET_GALLERY.find((p) => p.key === key);
     if (preset) {
       state.inspectKey = preset.key;
+      state.inspectOverride = null;
+      state.tplTab = "storefront";
+      syncDialog();
+      wireRails(document.querySelector("#inspect-dialog"));
+    }
+    return;
+  }
+
+  if (action === "inspect-brief-advice") {
+    const advice = state.briefAdvice;
+    if (advice && advice.presetKey) {
+      state.inspectKey = advice.presetKey;
+      state.inspectOverride = {
+        skin: advice.skin,
+        frame: advice.frame,
+        skinLabel: advice.skinLabel,
+      };
       state.tplTab = "storefront";
       syncDialog();
       wireRails(document.querySelector("#inspect-dialog"));
@@ -3716,7 +3742,13 @@ function onAction(event) {
   if (action === "use-preset") {
     const preset = PRESET_GALLERY.find((p) => p.key === key);
     if (preset) {
+      const override = state.inspectOverride;
       applyPresetToShop(preset);
+      if (override) {
+        const shop = current();
+        if (override.skin) applyThemeSkinOnly(shop, override.skin);
+        if (override.frame) applyFrameChoice(shop, override.frame);
+      }
       closeInspect();
       state.view = "design";
       syncHash();
@@ -3728,8 +3760,13 @@ function onAction(event) {
   if (action === "preview-subpage") {
     const preset = PRESET_GALLERY.find((p) => p.key === key);
     if (preset) {
+      const override = state.inspectOverride;
       closeInspect();
       state.previewShop = sampleFromPreset(preset);
+      if (override) {
+        if (override.skin) applyThemeSkinOnly(state.previewShop, override.skin);
+        if (override.frame) applyFrameChoice(state.previewShop, override.frame);
+      }
       state.liveSlug = state.previewShop.slug;
       state.view = "live-shop";
       render();
@@ -3852,9 +3889,12 @@ function buildBriefAdvice(rawText) {
       ? ["handmade", "clay", "amulet", "earrings", "rings", "small-batch"]
       : [];
 
+  const hasCustomSkin = Boolean(sellerIntent.skin && sellerIntent.skin !== preset.skin);
   const reason = isHandmadeCraft
     ? `Detected handmade craft items (${tags.join(", ")}). Paired ${skinMeta.label} warmth with ${frameMeta.label} so your maker story sits right beside your craft catalog.`
-    : `Matched ${skinMeta.label} palette with ${frameMeta.label} based on your description (${preset.tagline}).`;
+    : hasCustomSkin
+      ? `Combined ${preset.name} with your requested ${skinMeta.label} color theme and ${frameMeta.label} layout.`
+      : `Matched ${skinMeta.label} palette with ${frameMeta.label} based on your description (${preset.tagline}).`;
 
   const draftStory = isHandmadeCraft
     ? "Small-batch neighbourhood craft bench making handmade mud pottery, carved amulets, botanical earrings, and hammered rings with free local pickup and direct QR checkout."
@@ -3863,9 +3903,11 @@ function buildBriefAdvice(rawText) {
   return {
     presetKey: isHandmadeCraft ? "" : preset.key,
     presetName: isHandmadeCraft ? "Handmade Craft & Terracotta Studio" : preset.name,
+    niche: isHandmadeCraft ? "handmade" : preset.niche,
     coverPhoto: isHandmadeCraft ? "./photos/craft-handmade-amulet.jpg" : preset.coverPhoto,
     skin: skinMeta.id,
     skinLabel: skinMeta.label,
+    skinAccent: skinMeta.accent,
     frame: frameMeta.id,
     frameLabel: frameMeta.label,
     reason,
@@ -3931,6 +3973,10 @@ function onSubmit(event) {
     if (text) {
       state.briefAdvice = buildBriefAdvice(text);
       state.suggestionKey = state.briefAdvice.presetKey;
+      state.moodSkin = state.briefAdvice.skin;
+      if (state.briefAdvice.niche && ["clothing", "fruits", "mono", "holiday", "water", "cartoon", "pet"].includes(state.briefAdvice.niche)) {
+        state.showcaseNiche = state.briefAdvice.niche;
+      }
     } else {
       state.briefAdvice = null;
       state.suggestionKey = "";

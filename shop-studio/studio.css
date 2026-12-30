@@ -3617,6 +3617,19 @@ html.contrast .mood-swatch-strip {
   align-items: center;
   gap: var(--space-md);
 }
+.ai-brief-top .rec-copy {
+  display: grid;
+  gap: 0.25rem;
+}
+.ai-brief-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+}
+.ai-brief-title {
+  display: block;
+  font-size: var(--text-md);
+}
 .ai-brief-story {
   padding: var(--space-xs) var(--space-sm);
   border-radius: var(--radius-card);
