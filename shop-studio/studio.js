@@ -138,6 +138,88 @@ export function extractPhotoSearchKeywords(filename = "") {
 }
 
 /**
+ * [AI → P4] Classify an RGB pixel into a controlled TAG_TAXONOMY.color bucket.
+ * AI-SCOPE: public-read
+ */
+export function classifyRgbToColorTag(r, g, b) {
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const delta = max - min;
+  const sat = max === 0 ? 0 : delta / max;
+  const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+
+  if (max < 36) return "black";
+  if (sat < 0.2) {
+    if (lum < 72) return "black";
+    if (lum > 224) return "white";
+    return "beige";
+  }
+
+  let hue = 0;
+  if (max === r) hue = ((g - b) / delta) % 6;
+  else if (max === g) hue = (b - r) / delta + 2;
+  else hue = (r - g) / delta + 4;
+  hue = Math.round(hue * 60);
+  if (hue < 0) hue += 360;
+
+  if (hue < 18 || hue >= 335) return (lum < 75 && sat < 0.75) ? "brown" : "red";
+  if (hue < 48) return lum < 150 ? "brown" : "beige";
+  if (hue < 75) return "yellow";
+  if (hue < 170) return "green";
+  if (hue < 265) return "blue";
+  return "red";
+}
+
+/**
+ * [AI → P4] Extract up to 2 dominant visual color tags from an uploaded photo on-device.
+ * Never persists the photo. AI-SCOPE: public-read
+ */
+function extractDominantColorTags(file) {
+  return new Promise((resolve) => {
+    if (typeof FileReader === "undefined" || typeof Image === "undefined" || typeof document === "undefined") {
+      resolve([]);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => resolve([]);
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => resolve([]);
+      img.onload = () => {
+        try {
+          const canvas = document.createElement("canvas");
+          canvas.width = 24;
+          canvas.height = 24;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            resolve([]);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, 24, 24);
+          const data = ctx.getImageData(0, 0, 24, 24).data;
+          const counts = new Map();
+          for (let i = 0; i < data.length; i += 4) {
+            if (data[i + 3] < 128) continue;
+            const tag = classifyRgbToColorTag(data[i], data[i + 1], data[i + 2]);
+            counts.set(tag, (counts.get(tag) || 0) + 1);
+          }
+          const sorted = [...counts.entries()]
+            .filter(([tag]) => tag !== "white")
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 2)
+            .map(([tag]) => tag);
+          resolve(sorted);
+        } catch {
+          resolve([]);
+        }
+      };
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+/**
  * [P2/P3/P5] Convert a validated image File into a durable compressed Data URL
  * so cover photos, product photos, and seller QRs survive reloads and JSON sync.
  * AI-SCOPE: not agent-exposed
@@ -610,6 +692,7 @@ const state = {
   moodSkin: "",
   shopCategory: "",
   shopQuery: "",
+  shopFocusProductId: "",
   shopInStockOnly: false,
   shopSort: "featured",
   aiMessages: [
@@ -643,6 +726,7 @@ function defaultAiWelcome() {
 function resetShopBrowseFilters() {
   state.shopCategory = "";
   state.shopQuery = "";
+  state.shopFocusProductId = "";
   state.shopInStockOnly = false;
   state.shopSort = "featured";
   state.railCat = 0;
@@ -663,8 +747,29 @@ function resetSessionTransientState() {
   resetShopBrowseFilters();
 }
 
+let persistTimer = 0;
+let pagehideBound = false;
+function schedulePersistState() {
+  if (typeof window === "undefined") return;
+  if (!pagehideBound) {
+    pagehideBound = true;
+    window.addEventListener("pagehide", () => {
+      if (persistTimer) persistState();
+    });
+  }
+  if (persistTimer) clearTimeout(persistTimer);
+  persistTimer = window.setTimeout(() => {
+    persistTimer = 0;
+    persistState();
+  }, 240);
+}
+
 function persistState() {
   if (typeof window === "undefined") return true;
+  if (persistTimer) {
+    clearTimeout(persistTimer);
+    persistTimer = 0;
+  }
   const ok = savePersistedStudio({
     session: state.session,
     shops: state.shops,
@@ -1518,7 +1623,11 @@ function tplPaymentBody(shop) {
     h("div", { class: "inner-head" }, [
       h("p", { class: "tpl-kicker" }, ["Built-in Page 04 · Zero-Fee Direct Settlement"]),
       h("h3", { class: "inner-title" }, ["Pay Seller Directly via QR"]),
-      h("p", { class: "note" }, ["2003 NGO never holds funds. Scan the shop owner's QR code, write your order code, and upload your receipt."]),
+      h("p", { class: "note" }, [
+        hasCustomQr
+          ? "2003 NGO never holds funds. Scan the shop owner's QR code, write your order code, and upload your receipt."
+          : "Sample preview only — this shop owner has not uploaded their live payment QR in Payment & Publish yet.",
+      ]),
     ]),
     h("div", { class: "qr-grid" }, [
       ...(hasCustomQr
@@ -1530,9 +1639,7 @@ function tplPaymentBody(shop) {
         : methods.map((method) => h("div", { class: "inner-card qr-card" }, [
             qrGraphic(`${shop.design.title || shop.name} · ${method}`),
             h("p", { class: "slot-meta" }, [
-              method === "AlipayHK"
-                ? "Scan collect QR & upload payment screenshot."
-                : "Include your order ref in your transfer note.",
+              "Sample preview QR · Upload your own in Payment & Publish.",
             ]),
           ]))),
       h("div", { class: "inner-card receipt-card" }, [
@@ -1608,7 +1715,7 @@ export function filterAndSortProducts(
 function storefrontBrowseBar(shop, filteredCount, totalCount) {
   const cats = categoriesFor(shop);
   const activeCat = cats.find((c) => c.toLowerCase() === String(state.shopCategory || "").toLowerCase()) || "";
-  const hasActiveFilter = activeCat !== "" || Boolean(state.shopQuery.trim()) || state.shopInStockOnly || state.shopSort !== "featured";
+  const hasActiveFilter = activeCat !== "" || Boolean(state.shopQuery.trim()) || Boolean(state.shopFocusProductId) || state.shopInStockOnly || state.shopSort !== "featured";
 
   return h("div", { class: "store-browse-bar", role: "region", "aria-label": "Filter and sort products" }, [
     h("div", { class: "store-browse-cats", role: "group", "aria-label": "Filter by category" }, [
@@ -1698,14 +1805,16 @@ function storefront(shop, tab = "storefront", interactive = false) {
     const allProducts = shop.products || [];
     const cats = categoriesFor(shop);
     const activeCat = cats.find((c) => c.toLowerCase() === String(state.shopCategory || "").toLowerCase()) || "";
-    const filteredProducts = filterAndSortProducts(allProducts, {
-      category: activeCat,
-      query: state.shopQuery,
-      inStockOnly: state.shopInStockOnly,
-      sort: state.shopSort,
-      sales: shop.sales || [],
-      salesCounts: shop.salesCounts || null,
-    });
+    const filteredProducts = state.shopFocusProductId
+      ? allProducts.filter((p) => p.id === state.shopFocusProductId || p.productId === state.shopFocusProductId)
+      : filterAndSortProducts(allProducts, {
+          category: activeCat,
+          query: state.shopQuery,
+          inStockOnly: state.shopInStockOnly,
+          sort: state.shopSort,
+          sales: shop.sales || [],
+          salesCounts: shop.salesCounts || null,
+        });
     browseBar = storefrontBrowseBar(shop, filteredProducts.length, allProducts.length);
     if (filteredProducts.length) {
       const viewShop = { ...shop, products: filteredProducts, _allCategories: cats };
@@ -1926,22 +2035,34 @@ function render() {
   paintSessionBar();
   paintNav();
   const main = document.querySelector("#main");
-  main.replaceChildren(viewNode());
+  const key = `${state.role}|${state.view}|${state.active}|${state.liveSlug}`;
+  const isNewRoute = Boolean(focusKey && focusKey !== key);
+  const nextNode = viewNode();
+  if (isNewRoute && nextNode) nextNode.classList.add("view-enter");
+  main.replaceChildren(nextNode);
   syncDialog();
   renderAiDrawer();
   wireRails(document);
-  wireScrollMotion(main);
-  persistState();
-  const key = `${state.role}|${state.view}|${state.active}|${state.liveSlug}`;
-  if (focusKey && focusKey !== key) {
+  wireScrollMotion(main, { immediate: !isNewRoute && Boolean(focusKey) });
+  schedulePersistState();
+  if (isNewRoute) {
     const heading = main.querySelector("h1");
     if (heading) heading.focus();
   }
   focusKey = key;
 }
 
+if (typeof window !== "undefined") {
+  window.NeighbourStudioApi = Object.freeze({
+    registerProductDetailHandler(fn) {
+      if (typeof fn === "function") window.openProductDetail = fn;
+    },
+    getContractActor: () => toContractActor(state.session),
+  });
+}
+
 let scrollBarBound = false;
-function wireScrollMotion(root) {
+function wireScrollMotion(root, { immediate = false } = {}) {
   if (typeof window === "undefined") return;
   if (!scrollBarBound) {
     scrollBarBound = true;
@@ -1970,9 +2091,12 @@ function wireScrollMotion(root) {
   if (!root) return;
   const targets = [...root.querySelectorAll("[data-reveal]")];
   if (!targets.length) return;
+  targets.forEach((el, idx) => {
+    el.style.setProperty("--stagger", String(Math.min(idx, 5)));
+  });
 
   const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (reduced || typeof IntersectionObserver === "undefined") {
+  if (immediate || reduced || typeof IntersectionObserver === "undefined") {
     for (const el of targets) el.classList.add("is-visible");
     return;
   }
@@ -2942,10 +3066,11 @@ function setupView() {
             ? [h("div", { class: "qr-mini-card" }, [
                 h("img", { class: "qr-upload-img", src: shop.design.qrPhotoUrl, alt: `${shop.name} custom payment QR` }),
                 h("span", { class: "slot-meta" }, ["Custom Seller QR"]),
+                h("button", { class: "chip", "data-action": "remove-qr" }, ["Remove custom QR"]),
               ])]
             : shop.design.paymentMethods.map((method) => h("div", { class: "qr-mini-card" }, [
                 qrGraphic(`${shop.design.title || shop.name} · ${method}`),
-                h("span", { class: "slot-meta" }, [`${method} · 0% Fee`]),
+                h("span", { class: "slot-meta" }, [`${method} · Sample QR`]),
               ]))),
         ]),
         h("div", { class: "field" }, [
@@ -3237,6 +3362,7 @@ function bind() {
       const selStart = event.target.selectionStart ?? event.target.value.length;
       const selEnd = event.target.selectionEnd ?? event.target.value.length;
       if (state.view === "design") syncDetailsFormToDraft(current());
+      state.shopFocusProductId = "";
       state.shopQuery = event.target.value;
       state.railCat = 0;
       render();
@@ -3387,7 +3513,7 @@ function renderAiDrawer() {
     ]),
     h("div", { class: "ai-thread", "aria-live": "polite" }, [
       ...state.aiMessages.map((msg, idx) => h("div", {
-        class: `ai-msg ${msg.role === "user" ? "is-user" : "is-assistant"}`,
+        class: `ai-msg ${msg.role === "user" ? "is-user" : "is-assistant"} ${idx === state.aiMessages.length - 1 ? "is-latest" : ""}`,
       }, [
         h("p", {}, [msg.reply]),
         msg.cards && msg.cards.length
@@ -3558,6 +3684,7 @@ function onChange(event) {
   const shop = current();
   if (input.dataset && input.dataset.role === "shop-sort") {
     if (state.view === "design") syncDetailsFormToDraft(shop);
+    state.shopFocusProductId = "";
     state.shopSort = input.value || "featured";
     state.railCat = 0;
     render();
@@ -3584,12 +3711,16 @@ async function runAiPhotoSearch(input) {
     return;
   }
   const epoch = state.sessionEpoch;
-  const keywords = extractPhotoSearchKeywords(file.name);
-  const detectedTags = keywords.length ? keywords : ["handmade"];
   state.aiMode = "customer";
   state.aiMessages.push({ role: "user", reply: `📷 Photo search: ${file.name}` });
   state.aiBusy = true;
   render();
+
+  const keywords = extractPhotoSearchKeywords(file.name);
+  const colorTags = await extractDominantColorTags(file);
+  if (epoch !== state.sessionEpoch) return;
+  const detectedTags = [...new Set([...keywords, ...colorTags])];
+  if (!detectedTags.length) detectedTags.push("handmade");
 
   const runner = buildStudioAiRunner();
   const baseActor = toContractActor(state.session);
@@ -3601,8 +3732,8 @@ async function runAiPhotoSearch(input) {
     state.aiMessages.push({
       role: "assistant",
       reply: cards.length
-        ? `Found ${cards.length} matching item${cards.length === 1 ? "" : "s"} from your photo keywords (${detectedTags.join(", ")}).`
-        : "No exact match found from photo keywords in published shops. Try describing the item or color in text.",
+        ? `Found ${cards.length} matching item${cards.length === 1 ? "" : "s"} from your photo (${detectedTags.join(", ")}).`
+        : "No exact match found from your photo in published shops. Try describing the item or color in text.",
       cards,
       toolsUsed: ["visualSearch"],
       source: "local",
@@ -3844,6 +3975,7 @@ function onAction(event) {
     const inModal = Boolean(button.closest("#inspect-dialog"));
     const inDock = Boolean(button.closest(".rail-dock"));
     if (state.view === "design") syncDetailsFormToDraft(current());
+    state.shopFocusProductId = "";
     state.shopCategory = id || "";
     state.railCat = 0;
     say(state.shopCategory ? `Filtered to ${state.shopCategory}.` : "Showing all items.");
@@ -3857,8 +3989,20 @@ function onAction(event) {
 
   if (action === "shop-instock") {
     if (state.view === "design") syncDetailsFormToDraft(current());
+    state.shopFocusProductId = "";
     state.shopInStockOnly = !state.shopInStockOnly;
     state.railCat = 0;
+    render();
+    return;
+  }
+
+  if (action === "remove-qr") {
+    const shop = current();
+    syncSetupFormToDraft(shop);
+    shop.design.qrPhotoUrl = "";
+    shop.lastSaved = "Custom QR removed";
+    persistState();
+    say("Custom QR removed.");
     render();
     return;
   }
@@ -4364,7 +4508,8 @@ function onAction(event) {
     resetShopBrowseFilters();
     state.liveSlug = slug;
     state.view = "live-shop";
-    if (productName) state.shopQuery = productName;
+    if (productId) state.shopFocusProductId = productId;
+    else if (productName) state.shopQuery = productName;
     syncHash();
     render();
     if (typeof window !== "undefined" && typeof window.openProductDetail === "function" && shopId && productId) {

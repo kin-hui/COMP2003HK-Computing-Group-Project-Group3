@@ -12,6 +12,7 @@ import {
   publicShopUrl,
   evaluatePublishReadiness,
   extractPhotoSearchKeywords,
+  classifyRgbToColorTag,
 } from "./studio.js";
 import {
   FRAME_RECIPES,
@@ -421,6 +422,13 @@ const readyShop = {
 };
 assert.equal(evaluatePublishReadiness(readyShop).ready, true);
 assert.deepEqual(extractPhotoSearchKeywords("IMG_2026_handmade_ceramic_mug.jpg"), ["handmade", "ceramic", "mug"]);
+assert.equal(classifyRgbToColorTag(255, 0, 0), "red");
+assert.equal(classifyRgbToColorTag(0, 0, 255), "blue");
+assert.equal(classifyRgbToColorTag(0, 200, 0), "green");
+assert.equal(classifyRgbToColorTag(255, 255, 0), "yellow");
+assert.equal(classifyRgbToColorTag(120, 60, 30), "brown");
+assert.equal(classifyRgbToColorTag(22, 22, 24), "black");
+assert.equal(classifyRgbToColorTag(245, 245, 245), "white");
 const visualRes = aiTools.visualSearch(buyer1, { detectedTags: ["blue", "canvas"] });
 assert.equal(visualRes.matches.length >= 1, true);
 

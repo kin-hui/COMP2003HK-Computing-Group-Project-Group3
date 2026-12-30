@@ -3979,3 +3979,166 @@ button.rollover-pill:disabled {
     min-block-size: 2.75rem;
   }
 }
+
+/* =========================================================
+   2026 MODERN UI POLISH & FLUID COMPOSITOR-ONLY MOTION SYSTEM
+   (Neutral white host shell, crisp typography, tactile press,
+    staggered reveals, hover-only elevation, reduced-motion safe)
+   ========================================================= */
+:root {
+  --ease-spring-2026: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-press-2026: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --shadow-card-2026: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 20px rgba(15, 23, 42, 0.04);
+  --shadow-lift-2026: 0 2px 4px rgba(15, 23, 42, 0.05), 0 14px 32px rgba(15, 23, 42, 0.09);
+  --hairline-2026: rgba(15, 23, 42, 0.08);
+}
+
+/* Editorial 2026 display tracking & crisp tabular figures */
+h1,
+h2,
+.showroom-title,
+.savor-headline,
+.catalog-title,
+.card-title-2026 {
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.num,
+.price,
+.metric-val {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle view entrance — ONLY on actual route changes, never on search keystrokes */
+@keyframes viewEnter2026 {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Refined 2026 surface elevation & hairline borders */
+.preset-card,
+.ops-card,
+.metric-card,
+.savor-card,
+.rail-item,
+.inner-card,
+.readiness-card,
+.url-publish-bar,
+.subpage-banner {
+  border-color: var(--hairline-2026);
+  box-shadow: var(--shadow-card-2026);
+}
+
+/* Smooth image clipping inside frames */
+.photo-frame,
+.rail-cover-wrap,
+.savor-hero-media,
+.mini-arch {
+  overflow: hidden;
+}
+
+/* Compositor-only motion strictly gated by prefers-reduced-motion: no-preference */
+@media (prefers-reduced-motion: no-preference) {
+  #main > .view-enter {
+    animation: viewEnter2026 220ms var(--ease-spring-2026) both;
+  }
+  [data-reveal] {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+    transition:
+      opacity 420ms var(--ease-spring-2026) calc(var(--stagger, 0) * 40ms),
+      transform 460ms var(--ease-spring-2026) calc(var(--stagger, 0) * 40ms);
+    will-change: transform, opacity;
+  }
+  [data-reveal].is-visible {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    will-change: auto;
+  }
+  .preset-card,
+  .savor-card,
+  .rail-item,
+  .metric-card {
+    transition: transform 240ms var(--ease-spring-2026);
+  }
+  button:not(:disabled),
+  .chip,
+  .nav-tab,
+  .tpl-tab,
+  .dock-pill,
+  .ai-photo-btn {
+    transition: transform 130ms var(--ease-press-2026);
+  }
+  button:not(:disabled):active,
+  .chip:active,
+  .dock-pill:active,
+  .ai-photo-btn:active {
+    transform: scale(0.97);
+  }
+  .photo-frame img,
+  .rail-cover-wrap img,
+  .savor-hero-media img {
+    transition: transform 480ms var(--ease-spring-2026);
+  }
+  @media (hover: hover) {
+    .preset-card:hover,
+    .savor-card:hover,
+    .rail-item:hover,
+    .metric-card:hover {
+      transform: translateY(-3px);
+      box-shadow: var(--shadow-lift-2026);
+    }
+    .preset-card:hover .photo-frame img,
+    .savor-card:hover .photo-frame img,
+    .rail-item:hover .photo-frame img {
+      transform: scale(1.035);
+    }
+    button.primary:not(:disabled):hover {
+      transform: translateY(-1px);
+    }
+  }
+  #ai-drawer {
+    transition:
+      transform 320ms var(--ease-spring-2026),
+      opacity 220ms ease;
+  }
+  @keyframes msgPop2026 {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+  .ai-msg.is-latest {
+    animation: msgPop2026 220ms var(--ease-spring-2026) both;
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 180ms;
+    animation-timing-function: var(--ease-spring-2026);
+  }
+}
+
+/* Frosted 2026 sticky top bar — excluded in High Contrast mode */
+:root:not([data-contrast="high"]) #top-bar.is-scrolled {
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: saturate(180%) blur(16px);
+  -webkit-backdrop-filter: saturate(180%) blur(16px);
+  box-shadow: 0 1px 0 rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.05);
+}
+
+/* Midnight skin hairline preservation */
+.skin-midnight .savor-card,
+.skin-midnight .rail-item,
+.skin-midnight .inner-card {
+  border-color: rgba(148, 163, 184, 0.22);
+}
