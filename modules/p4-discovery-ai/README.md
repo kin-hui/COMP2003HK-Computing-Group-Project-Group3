@@ -31,3 +31,8 @@
 node shop-studio/check.mjs
 ```
 - **Must pass:** Text query and tag filter return only active, published `{ shopId, productId }` results; removed shops never appear in recommendations.
+
+## 7. Required for End-to-End Workable Site (Core Pillars 1 & 2)
+- **Product-specific navigation:** Clicking a product from Customer AI recommendations, search results, or any storefront card must open that exact product's detail view (with description, stock, variants, quantity picker, and **Add to Cart**), not only jump to the shop root.
+- **Promotion & tag filtering:** Extend the shared storefront browse bar (`filterAndSortProducts`) to support filtering by active seller promotions and controlled `TAG_TAXONOMY` tags while keeping PC + mobile (`360px+`, 44px touch targets) clean.
+- **Visual / photo search UI:** Wire a real buyer photo-upload control (`image/*`, max 2 MB, not persisted without consent) that matches against structured `photoTags` and falls back cleanly to keyword/tag search when offline.

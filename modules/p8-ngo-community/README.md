@@ -31,3 +31,8 @@
 node shop-studio/check.mjs
 ```
 - **Must pass:** Shop rename keeps orders intact; shop removal makes old slug return `null`; abuse report reaches NGO inbox with zero private order/receipt fields.
+
+## 7. Required for End-to-End Workable Site (Core Pillars 1 & 2)
+- **Provision real owner identity on shop creation:** When NGO Admin provisions a new partner shop, automatically create/bind an immutable `shopId` + usable owner account/invite so the new shop owner can sign in, customize, upload products, and publish immediately.
+- **Public directory & slug lifecycle:** Ensure rename/remove updates the shared published-shop directory immediately so `#/shop/<new-slug>` resolves cleanly, `#/shop/<old-slug>` returns **Not Found**, and P5 orders remain intact by `shopId`.
+- **Priority note:** Ship shop provisioning + slug lifecycle first; platform-wide promos, ratings/comments, and moderation inbox must not block the core Owner Launch & Customer Checkout milestones.

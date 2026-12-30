@@ -32,3 +32,9 @@
 node shop-studio/check.mjs
 ```
 - **Must pass:** Renaming Shop A's slug resolves the new slug; removing Shop A causes its old slug to return `null` (Not Found).
+
+## 7. Required for End-to-End Workable Site (Core Pillars 1 & 2)
+- **Shared published-shop & commerce API boundary:** Move published storefronts, stock, orders, uploaded media, and private receipts off browser-only `localStorage` onto a shared backend/store so an external customer in a separate signed-out browser immediately sees the seller's published shop at `#/shop/<slug>`.
+- **Normalize roles & IDs across all modules:** Unify UI roles (`owner`/`ngo`/`guest`) with shared contract roles (`seller`/`ngo_admin`/`customer`) and consistent `shopId` / `productId` / `orderId` keys so P3, P5, P6, P7, and P8 plug in cleanly without translation bugs.
+- **Guest identity & private order-status route:** Provide a secure guest session / private order-status link so external buyers can track their order (`unpaid → receipt_uploaded → seller_confirmed → ready_or_delivering → completed`) after checkout without exposing orders by bare order ref alone.
+- **Real deployed URLs:** Show the actual deployed public URL (not placeholder `mainsite.com`) in publish confirmations and copy-link buttons, and preserve hash routes (`#/shop/<slug>`) on root redirects.

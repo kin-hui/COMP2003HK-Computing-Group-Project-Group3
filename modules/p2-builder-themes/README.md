@@ -35,4 +35,10 @@
 ```powershell
 node shop-studio/check.mjs
 ```
-- **Must pass:** All 6 frames render cleanly with all 7 skins, `applyThemeSkinOnly` preserves `frame`, `photoUrl`, and `story`, `nextShuffleFrame` visits all 6 without repeats, `undoFrameChoice` restores `prevFrame`, and `pickSmartStartingFrame` avoids already-used frames.
+- **Must pass:** All 16 frames render cleanly with all 17 skins, `applyThemeSkinOnly` preserves `frame`, `photoUrl`, and `story`, `nextShuffleFrame` visits all frames without repeats, `undoFrameChoice` restores `prevFrame`, and `pickSmartStartingFrame` avoids already-used frames.
+
+## 7. Required for End-to-End Workable Site (Core Pillars 1 & 2)
+- **Zero-friction built-in e-commerce:** Every shop created or customized in P2 MUST automatically inherit working category/filter/sort, Product Detail modal/view, Add-to-Cart, Pickup & Delivery checkout, and Seller QR payment across all 16 frames — shop owners only customize theme, layout, color, shop title/story/copy, delivery note, and products.
+- **Clean new-shop baseline:** Separate showcase demo shops from newly created real shops so real owners start with zero fake sales, zero fake pending receipts, and an empty catalog (or explicitly opted-in starter items).
+- **Publish readiness gate:** Before Publish goes live, automatically validate: valid shop name & unique slug, ≥1 in-stock priced product, complete pickup/delivery details (including editable delivery note), and ≥1 enabled payment method with an actual uploaded QR image.
+- **Durable cover & QR media:** Replace ephemeral `blob:` URLs with durable shared media storage so external customers always see the seller's cover photo and real payment QR.

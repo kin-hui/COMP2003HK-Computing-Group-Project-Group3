@@ -32,3 +32,16 @@
 node shop-studio/check.mjs
 ```
 - **Must pass:** Idempotent order creation, receipt upload does not increment earnings, Seller B & NGO Admin get `403` on Shop A's receipt/confirm, Seller A confirm succeeds once cleanly.
+
+## 7. Required for End-to-End Workable Site (Core Pillars 1 & 2 — Largest Priority)
+Every published shop MUST automatically include a working online shopping flow without the shop owner building it manually:
+- **Per-shop Shopping Cart UI:** Replace the static `Bag (N)` catalog count with a real per-shop cart keyed by immutable `shopId` (add from Storefront/Live Stock/Product Detail, increase/decrease qty, remove item, empty state, live integer-cent subtotal, separate carts per shop).
+- **Multi-item Orders:** Extend `createOrder()` to accept multi-line cart items (`items: [{ productId, variantId?, qty }]`) with per-line order-time `unitCentsSnapshot` and atomic P3 stock reservation.
+- **Real Pickup & Delivery Tab:** Replace the static mock in `tplCheckoutBody()` with actual cart lines + selectable fulfilment (**Free Neighbourhood Pickup** = `HK$0.00` delivery fee; **Seller Local Delivery** = `+ deliveryFeeCents`, requiring buyer contact + delivery address). Never charge delivery fee when Free Pickup is selected.
+- **Real QR Checkout & Receipt Upload:** Replace the hardcoded `NGO-1048` mock with real `createOrder()` → unique order ref, exact `totalCents`, the seller's **actual uploaded QR image** per enabled payment method (`PayMe` / `FPS` / `AlipayHK`), real receipt image upload + preview (`unpaid → receipt_uploaded`), and a buyer confirmation / order-status view.
+- **Connected Seller Receipt Queue & Fulfilment:** Wire **Payment & Publish** directly to real P5 orders (removing seeded fake pending receipts on real shops), showing order lines, fulfilment details, and private receipt image, plus full seller transitions: `seller_confirmed → ready_or_delivering → completed` (and `disputed` / `cancelled`).
+- **Verified Integration Defects to Fix Before/After Merge:**
+  1. **Promo price snapshot:** Use P3 `reserveStock()`'s returned discounted `unitCentsSnapshot` (not raw `product.cents`) when computing order totals.
+  2. **Idempotency key binding:** Compare the full normalized order payload (items, fulfilment type, address/contact), not just product ID + qty, so retrying with a different fulfilment choice never silently returns a mismatched order.
+  3. **Disputed → Cancelled stock release:** Track reservation state explicitly so `receipt_uploaded → disputed → cancelled` (before confirmation) ALWAYS releases reserved stock back to P3 and never strands inventory.
+  4. **Explicit fee breakdown:** Store `merchandiseSubtotalCents`, `deliveryFeeCents`, and `totalCents` separately so P6 reports stay exact.

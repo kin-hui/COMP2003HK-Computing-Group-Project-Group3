@@ -32,3 +32,8 @@
 node shop-studio/check.mjs
 ```
 - **Must pass:** Unconfirmed receipt = `0` earnings; Seller A confirmation = exact snapshot cents once; Seller B and NGO Admin receive `403`.
+
+## 7. Required for End-to-End Workable Site (Core Pillars 1 & 2)
+- **Wire to authoritative P5 orders & P3 stock:** Replace the local seeded `shop.sales` array in the seller dashboard and Seller AI Copilot with `getSellerReport(actor, shopId)` driven by real confirmed P5 orders and P3 low-stock/expiring queries.
+- **Separate merchandise vs. delivery accounting:** Report `merchandiseEarningsCents`, `deliveryFeesCollectedCents`, and `totalSettledCents` distinctly (all integer HKD cents from order-time snapshots, never raw product prices).
+- **Clean new-shop baseline:** Newly created real shops must start at `0` confirmed orders, `0` units sold, and `HK$0.00` earnings (never seeded with fake demo sales).

@@ -32,3 +32,11 @@
 node shop-studio/check.mjs
 ```
 - **Must pass:** Competing checkouts for 1 remaining unit produce exactly 1 reservation and 1 `409 Insufficient stock` error; integer cents & stock validation checks pass.
+
+## 7. Required for End-to-End Workable Site (Core Pillars 1 & 2)
+- **Full product editing & descriptions:** Owners must be able to edit existing product name, description, category, price (integer HKD cents), stock, sell-by date, photo, and controlled `TAG_TAXONOMY` tags (not just stock steppers).
+- **Product variants (where needed):** Support optional purchasable variants (e.g. size/color) with per-variant stock and price snapshot when a shop sells multi-option items.
+- **Live stock & sell-by enforcement:** `reserveStock(shopId, productId, qty)` MUST return the authoritative effective `unitCentsSnapshot` (including any active seller promo discount) and reject expired `sellBy` items at checkout (`409`).
+- **Live storefront availability sync:** Stock changes and reservations must update published storefront availability without requiring the seller to republish their visual design.
+- **Durable product images:** Replace ephemeral `blob:` URLs with durable shared image storage when backend persistence is wired so external customers on other devices always see uploaded product photos.
+- **Clean merge note:** When syncing `feat/p3-catalog-stock` with `origin/main`, preserve `main`'s storefront browse bar (`filterAndSortProducts`) and storefront footer (`storefrontFooter`).

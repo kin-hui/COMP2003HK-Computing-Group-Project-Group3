@@ -87,3 +87,12 @@ Full workflow: [`CONTRIBUTING.md`](CONTRIBUTING.md). Cursor agents also load [`.
 4. **Lead (`kin-hui`) is the only human who reviews and merges teammate PRs.** Teammates do not approve or merge into `main`.
 5. **Lead exception:** Work done by the Lead in the Lead’s own Cursor session may be committed and pushed to `main` without teammate peer review.
 6. Merge to `main` triggers automatic GitHub Pages redeploy.
+
+---
+
+## 6. End-to-End Workable Site Milestone (2 Core Pillars)
+
+Every teammate (`P1`–`P8`) must prioritize closing the gaps listed in Section 7 of their `modules/pN-*/README.md` until this **Two-Browser Acceptance Gate** passes end-to-end:
+
+1. **Pillar 1 — Zero-Friction Shop Owner Launch:** A new shop owner signs in → picks theme, layout, color, and shop copy/story → uploads products (price, stock, photo, tags) → configures pickup, delivery note/fee, and real PayMe/FPS/AlipayHK QR → clicks **Publish** (with readiness validation). All fundamental e-commerce features (browse/filter/sort, product detail, cart, pickup & delivery, QR checkout, receipt queue, sales report) are **already built-in automatically**.
+2. **Pillar 2 — Real External Customer Shopping:** A signed-out external customer in a **separate browser** opens the published `#/shop/<slug>` link → browses/filters/sorts → inspects a product → adds multiple items to a per-shop cart → edits quantities → chooses Free Pickup (`HK$0.00`) or Local Delivery (`+ fee`, contact + address) → creates a real unique order with snapshot prices & stock reservation → sees the seller's real QR & uploads a private receipt → tracks order status → seller sees & confirms the order once → stock and P6 earnings update accurately while NGO Admin & other sellers stay blocked (`403`).
