@@ -481,6 +481,10 @@ const state = {
   seededDemoCraft: true,
   themeSearch: "",
   moodSkin: "",
+  shopCategory: "",
+  shopQuery: "",
+  shopInStockOnly: false,
+  shopSort: "featured",
   aiMessages: [
     {
       role: "assistant",
@@ -509,6 +513,14 @@ function defaultAiWelcome() {
   ];
 }
 
+function resetShopBrowseFilters() {
+  state.shopCategory = "";
+  state.shopQuery = "";
+  state.shopInStockOnly = false;
+  state.shopSort = "featured";
+  state.railCat = 0;
+}
+
 function resetSessionTransientState() {
   state.sessionEpoch += 1;
   state.aiBusy = false;
@@ -517,6 +529,7 @@ function resetSessionTransientState() {
   state.brief = "";
   state.suggestionKey = "";
   state.briefAdvice = null;
+  resetShopBrowseFilters();
 }
 
 function persistState() {
@@ -586,6 +599,26 @@ function signOutSession() {
   render();
 }
 
+function buildSalesCounts(shop) {
+  const counts = {};
+  const products = shop.products || [];
+  for (const s of shop.sales || []) {
+    const qty = Number(s.qty || 1);
+    if (s.productId) {
+      counts[`id:${s.productId}`] = (counts[`id:${s.productId}`] || 0) + qty;
+    }
+    const nameKey = String(s.product || "").trim().toLowerCase();
+    if (nameKey) {
+      counts[`name:${nameKey}`] = (counts[`name:${nameKey}`] || 0) + qty;
+      const match = products.find((p) => String(p.name || "").trim().toLowerCase() === nameKey);
+      if (match && !s.productId) {
+        counts[`id:${match.id}`] = (counts[`id:${match.id}`] || 0) + qty;
+      }
+    }
+  }
+  return counts;
+}
+
 function snapshotPublished(shop) {
   return {
     id: shop.id,
@@ -596,6 +629,7 @@ function snapshotPublished(shop) {
     status: "published",
     preset: shop.preset,
     photoUrl: shop.photoUrl,
+    salesCounts: buildSalesCounts(shop),
     design: { ...shop.design, seenFrames: [...(shop.design.seenFrames || [])], paymentMethods: [...(shop.design.paymentMethods || [])] },
     products: shop.products.map((p) => ({ ...p })),
   };
@@ -724,9 +758,14 @@ function qrGraphic(label) {
 
 function categoriesFor(shop) {
   const seen = [];
-  for (const item of shop.products) {
-    const cat = item.category || "Featured";
-    if (!seen.includes(cat)) seen.push(cat);
+  const seenLower = new Set();
+  for (const item of shop.products || []) {
+    const cat = String(item.category || "Featured").trim() || "Featured";
+    const key = cat.toLowerCase();
+    if (!seenLower.has(key)) {
+      seenLower.add(key);
+      seen.push(cat);
+    }
   }
   return seen.length ? seen : ["Featured", "New Arrivals"];
 }
@@ -1340,17 +1379,151 @@ function tplPaymentBody(shop) {
   ]);
 }
 
+export function filterAndSortProducts(
+  products = [],
+  { category = "", query = "", inStockOnly = false, sort = "featured", sales = [], salesCounts = null } = {},
+) {
+  const soldById = new Map();
+  const soldByName = new Map();
+  if (salesCounts && typeof salesCounts === "object") {
+    for (const [k, v] of Object.entries(salesCounts)) {
+      if (k.startsWith("id:")) soldById.set(k.slice(3), Number(v || 0));
+      else if (k.startsWith("name:")) soldByName.set(k.slice(5), Number(v || 0));
+    }
+  }
+  for (const s of sales || []) {
+    const qty = Number(s.qty || 1);
+    if (s.productId) {
+      soldById.set(s.productId, (soldById.get(s.productId) || 0) + qty);
+    }
+    const key = String(s.product || "").trim().toLowerCase();
+    if (key) soldByName.set(key, (soldByName.get(key) || 0) + qty);
+  }
+
+  const q = String(query || "").trim().toLowerCase();
+  const rawCat = String(category || "").trim();
+  const catLower = rawCat.toLowerCase();
+
+  const filtered = (products || []).filter((p) => {
+    if (rawCat !== "" && String(p.category || "Featured").trim().toLowerCase() !== catLower) return false;
+    if (inStockOnly && (!Number.isInteger(p.qty) || p.qty <= 0)) return false;
+    if (q) {
+      const hay = [p.name, p.category, ...(p.tags || []), ...(p.photoTags || [])].join(" ").toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const hotScore = (p, idx) => {
+    const sold = (p.id && soldById.has(p.id))
+      ? soldById.get(p.id)
+      : (soldByName.get(String(p.name || "").trim().toLowerCase()) || 0);
+    const scarcity = p.qty > 0 && p.qty <= 4 ? 2 : p.qty > 0 ? 1 : 0;
+    return sold * 10 + scarcity + (p.hot ? 5 : 0) - idx * 0.01;
+  };
+
+  if (sort === "price-asc") {
+    return [...filtered].sort((a, b) => (a.cents || 0) - (b.cents || 0));
+  }
+  if (sort === "price-desc") {
+    return [...filtered].sort((a, b) => (b.cents || 0) - (a.cents || 0));
+  }
+  if (sort === "hot") {
+    return [...filtered]
+      .map((p, idx) => ({ p, score: hotScore(p, idx) }))
+      .sort((a, b) => b.score - a.score)
+      .map((x) => x.p);
+  }
+  return filtered;
+}
+
+function storefrontBrowseBar(shop, filteredCount, totalCount) {
+  const cats = categoriesFor(shop);
+  const activeCat = cats.find((c) => c.toLowerCase() === String(state.shopCategory || "").toLowerCase()) || "";
+  const hasActiveFilter = activeCat !== "" || Boolean(state.shopQuery.trim()) || state.shopInStockOnly || state.shopSort !== "featured";
+
+  return h("div", { class: "store-browse-bar", role: "region", "aria-label": "Filter and sort products" }, [
+    h("div", { class: "store-browse-cats", role: "group", "aria-label": "Filter by category" }, [
+      h("button", {
+        class: `chip ${activeCat === "" ? "is-on" : ""}`,
+        "aria-pressed": String(activeCat === ""),
+        "data-action": "shop-cat",
+        "data-id": "",
+      }, [`All (${totalCount})`]),
+      ...cats.map((cat) => h("button", {
+        class: `chip ${activeCat === cat ? "is-on" : ""}`,
+        "aria-pressed": String(activeCat === cat),
+        "data-action": "shop-cat",
+        "data-id": cat,
+      }, [cat])),
+    ]),
+    h("div", { class: "store-browse-controls" }, [
+      h("input", {
+        "data-role": "shop-filter-query",
+        type: "search",
+        class: "store-filter-input",
+        placeholder: "Search items or tags...",
+        value: state.shopQuery,
+        "aria-label": "Search products in this shop",
+      }),
+      h("button", {
+        class: `chip ${state.shopInStockOnly ? "is-on" : ""}`,
+        "aria-pressed": String(state.shopInStockOnly),
+        "data-action": "shop-instock",
+      }, ["In stock only"]),
+      h("label", { class: "store-sort-wrap" }, [
+        h("span", { class: "visually-hidden" }, ["Sort products"]),
+        h("select", { "data-role": "shop-sort", class: "store-sort-select", "aria-label": "Sort products" }, [
+          ["featured", "Sort: Featured"],
+          ["hot", "Sort: Hot / Best Seller"],
+          ["price-asc", "Price: Low to High"],
+          ["price-desc", "Price: High to Low"],
+        ].map(([val, label]) => h("option", { value: val, selected: state.shopSort === val }, [label]))),
+      ]),
+      h("span", { class: "slot-meta num store-count" }, [`${filteredCount} / ${totalCount}`]),
+      hasActiveFilter
+        ? h("button", { class: "chip", "data-action": "shop-reset-filter" }, ["Reset"])
+        : null,
+    ]),
+  ]);
+}
+
 function storefront(shop, tab = "storefront", interactive = false) {
   const theme = shop.design.theme === "bloom" ? "bloom" : "field";
   const skin = shop.design.skin || shop.skin || "muji";
   let body = null;
-  if (tab === "stock") body = tplStockBody(shop);
-  else if (tab === "checkout") body = tplCheckoutBody(shop);
+  let browseBar = null;
+  if (tab === "checkout") body = tplCheckoutBody(shop);
   else if (tab === "payment") body = tplPaymentBody(shop);
-  else body = tplStorefrontBody(shop, interactive);
+  else {
+    const allProducts = shop.products || [];
+    const cats = categoriesFor(shop);
+    const activeCat = cats.find((c) => c.toLowerCase() === String(state.shopCategory || "").toLowerCase()) || "";
+    const filteredProducts = filterAndSortProducts(allProducts, {
+      category: activeCat,
+      query: state.shopQuery,
+      inStockOnly: state.shopInStockOnly,
+      sort: state.shopSort,
+      sales: shop.sales || [],
+      salesCounts: shop.salesCounts || null,
+    });
+    browseBar = storefrontBrowseBar(shop, filteredProducts.length, allProducts.length);
+    if (filteredProducts.length) {
+      const viewShop = { ...shop, products: filteredProducts };
+      body = tab === "stock" ? tplStockBody(viewShop) : tplStorefrontBody(viewShop, interactive);
+    } else {
+      body = h("div", { class: "tpl-body tpl-inner-page" }, [
+        h("div", { class: "empty-ops-box" }, [
+          h("p", {}, ["No products match your current category or filter."]),
+          h("button", { class: "primary", "data-action": "shop-reset-filter" }, ["Show all items"]),
+        ]),
+      ]);
+    }
+  }
 
   return h("article", { class: `tpl tpl-${theme} skin-${skin}` }, [
     tplSubnav(shop, tab, interactive),
+    browseBar,
     body,
   ]);
 }
@@ -2862,6 +3035,21 @@ function bind() {
   });
   document.addEventListener("change", onChange);
   document.addEventListener("input", (event) => {
+    if (event.target && event.target.dataset && event.target.dataset.role === "shop-filter-query") {
+      const inModal = Boolean(event.target.closest("#inspect-dialog"));
+      const selStart = event.target.selectionStart ?? event.target.value.length;
+      const selEnd = event.target.selectionEnd ?? event.target.value.length;
+      if (state.view === "design") syncDetailsFormToDraft(current());
+      state.shopQuery = event.target.value;
+      state.railCat = 0;
+      render();
+      const scope = inModal ? document.querySelector("#inspect-dialog") : document.querySelector("#main");
+      const box = scope && scope.querySelector('[data-role="shop-filter-query"]');
+      if (box) {
+        box.focus();
+        box.setSelectionRange(Math.min(selStart, box.value.length), Math.min(selEnd, box.value.length));
+      }
+    }
     if (event.target && event.target.id === "theme-search") {
       state.themeSearch = event.target.value;
       render();
@@ -2894,6 +3082,7 @@ function bind() {
   window.addEventListener("hashchange", () => {
     if (window.location.hash.startsWith("#/shop/")) {
       state.previewShop = null;
+      resetShopBrowseFilters();
       state.liveSlug = decodeURIComponent(window.location.hash.slice("#/shop/".length)).trim();
       state.view = "live-shop";
       render();
@@ -3151,6 +3340,13 @@ function syncDetailsFormToDraft(shop) {
 function onChange(event) {
   const input = event.target;
   const shop = current();
+  if (input.dataset && input.dataset.role === "shop-sort") {
+    if (state.view === "design") syncDetailsFormToDraft(shop);
+    state.shopSort = input.value || "featured";
+    state.railCat = 0;
+    render();
+    return;
+  }
   if (input.id === "photo") takePhoto(input, shop);
   if (input.id === "product-photo") takeProductPhoto(input);
   if (input.id === "qr-photo") takeQrPhoto(input, shop);
@@ -3326,6 +3522,29 @@ function onAction(event) {
     return;
   }
 
+  if (action === "shop-cat") {
+    if (state.view === "design") syncDetailsFormToDraft(current());
+    state.shopCategory = id || "";
+    state.railCat = 0;
+    render();
+    return;
+  }
+
+  if (action === "shop-instock") {
+    if (state.view === "design") syncDetailsFormToDraft(current());
+    state.shopInStockOnly = !state.shopInStockOnly;
+    state.railCat = 0;
+    render();
+    return;
+  }
+
+  if (action === "shop-reset-filter") {
+    if (state.view === "design") syncDetailsFormToDraft(current());
+    resetShopBrowseFilters();
+    render();
+    return;
+  }
+
   if (action === "ai-mode") {
     state.aiMode = id === "seller" && state.role === "owner" ? "seller" : "customer";
     render();
@@ -3471,7 +3690,7 @@ function onAction(event) {
     runScoped(tryout, () => {
       state.showcaseNiche = id;
       state.moodSkin = "";
-      state.railCat = 0;
+      resetShopBrowseFilters();
       render();
     });
     return;
@@ -3633,6 +3852,7 @@ function onAction(event) {
       state.inspectKey = preset.key;
       state.inspectOverride = null;
       state.tplTab = "storefront";
+      resetShopBrowseFilters();
       syncDialog();
       wireRails(document.querySelector("#inspect-dialog"));
     }
@@ -3649,6 +3869,7 @@ function onAction(event) {
         skinLabel: advice.skinLabel,
       };
       state.tplTab = "storefront";
+      resetShopBrowseFilters();
       syncDialog();
       wireRails(document.querySelector("#inspect-dialog"));
     }
@@ -3762,7 +3983,8 @@ function onAction(event) {
     if (preset) {
       const override = state.inspectOverride;
       closeInspect();
-      state.previewShop = sampleFromPreset(preset);
+      resetShopBrowseFilters();
+      state.previewShop = sampleShopForPreset(preset);
       if (override) {
         if (override.skin) applyThemeSkinOnly(state.previewShop, override.skin);
         if (override.frame) applyFrameChoice(state.previewShop, override.frame);
@@ -3807,6 +4029,7 @@ function onAction(event) {
     shop.lastSaved = "Published live";
     shop.published = snapshotPublished(shop);
     state.previewShop = null;
+    resetShopBrowseFilters();
     state.liveSlug = shop.slug;
     state.view = "live-shop";
     syncHash();
@@ -3819,7 +4042,7 @@ function onAction(event) {
     state.previewShop = null;
     state.aiOpen = false;
     state.tplTab = "storefront";
-    state.railCat = 0;
+    resetShopBrowseFilters();
     state.liveSlug = button.dataset.slug || current().published?.slug || "";
     state.view = "live-shop";
     syncHash();
@@ -3849,6 +4072,7 @@ function onAction(event) {
     state.active = id;
     state.role = "owner";
     state.view = "design";
+    resetShopBrowseFilters();
     syncHash();
     render();
   }
