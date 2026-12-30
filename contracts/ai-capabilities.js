@@ -21,11 +21,11 @@ import {
 } from "../shop-studio/modules/frames.js";
 
 export const TAG_TAXONOMY = Object.freeze({
-  type: Object.freeze(["apparel", "mugs", "produce", "bakery", "handmade", "outdoor", "seafood", "water-sports", "stickers", "pet", "gift", "carry"]),
+  type: Object.freeze(["apparel", "mugs", "produce", "bakery", "handmade", "outdoor", "seafood", "water-sports", "stickers", "pet", "gift", "carry", "jewelry", "earrings", "rings", "amulet", "candle", "home"]),
   occasion: Object.freeze(["daily", "christmas", "birthday", "weekend", "outdoor-trip"]),
   dietary: Object.freeze(["fresh", "vegetarian", "no-nuts", "seasonal"]),
   color: Object.freeze(["white", "black", "grey", "beige", "brown", "green", "blue", "red", "yellow", "pastel"]),
-  material: Object.freeze(["linen", "wool", "cotton", "ceramic", "stoneware", "canvas", "leather", "steel", "paper"]),
+  material: Object.freeze(["linen", "wool", "cotton", "ceramic", "stoneware", "clay", "wood", "brass", "silver", "resin", "wax", "canvas", "leather", "steel", "paper"]),
   story: Object.freeze(["elder-made", "community-project", "upcycled", "local-farm", "small-batch"]),
 });
 
@@ -103,6 +103,9 @@ function assertOwnShop(actor, requestedShopId) {
 export function normalizePublicProduct(shop, product) {
   const productId = product.productId || product.id;
   const tags = Array.isArray(product.tags) ? product.tags.filter((t) => ALL_VALID_TAGS.has(t)) : [];
+  const photoTags = Array.isArray(product.photoTags)
+    ? product.photoTags.filter((t) => ALL_VALID_TAGS.has(t))
+    : [];
   return {
     shopId: shop.shopId || shop.id,
     slug: shop.slug,
@@ -115,6 +118,7 @@ export function normalizePublicProduct(shop, product) {
     sellBy: product.sellBy || "",
     photo: product.photo || "",
     tags,
+    photoTags,
     href: "#/shop/" + shop.slug,
   };
 }
@@ -168,7 +172,8 @@ export function createAiToolRunner({ listPublishedShops, getShopDraft, getSeller
         if (!Number.isInteger(rawProduct.qty) || rawProduct.qty <= 0) continue;
         if (maxCents !== null && rawProduct.cents > maxCents) continue;
         const item = normalizePublicProduct(shop, rawProduct);
-        const overlap = cleanTags.filter((t) => item.tags.includes(t)).length;
+        const combinedTags = new Set([...item.tags, ...item.photoTags]);
+        const overlap = cleanTags.filter((t) => combinedTags.has(t)).length;
         if (overlap > 0) ranked.push({ ...item, matchScore: overlap });
       }
     }

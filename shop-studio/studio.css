@@ -3580,3 +3580,149 @@ html.contrast .mood-swatch-strip {
 .tpl.skin-pet .savor-cta {
   border-radius: 999px;
 }
+
+/* =========================================================
+   INLINE AI THEME HELPER DOCK + FULL PC / TABLET / MOBILE RESPONSIVENESS
+   ========================================================= */
+.dock-ai-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  padding-block-end: var(--space-2xs);
+  border-block-end: 1px solid var(--line);
+}
+.dock-ai-label {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--ink);
+}
+.ai-brief-card {
+  inline-size: 100%;
+  max-inline-size: 48rem;
+  padding: var(--space-md);
+  border-radius: var(--radius);
+  background: var(--glass-surface);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  backdrop-filter: blur(14px) saturate(150%);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-soft);
+  display: grid;
+  gap: var(--space-sm);
+  text-align: start;
+}
+.ai-brief-top {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-md);
+}
+.ai-brief-story {
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-card);
+  background: var(--subtle);
+  font-size: var(--text-xs);
+  color: var(--ink);
+  font-style: italic;
+}
+
+/* Responsive hardening across PC (1280px+), Tablet (768px-1024px), and Mobile (360px-640px) */
+@media (max-width: 1024px) {
+  .workbench-grid,
+  .ops-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .preset-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .bar {
+    padding: var(--space-xs) var(--space-sm);
+    gap: var(--space-xs);
+  }
+  .bar-start {
+    inline-size: 100%;
+    justify-content: space-between;
+    gap: var(--space-xs);
+  }
+  .nav {
+    inline-size: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    padding-block-end: 2px;
+    scrollbar-width: thin;
+  }
+  .nav button {
+    flex-shrink: 0;
+  }
+  .tools {
+    inline-size: 100%;
+    justify-content: space-between;
+  }
+  .workspace {
+    padding-inline: var(--space-sm);
+  }
+  .preset-grid-2,
+  .preset-grid-3,
+  .savor-grid,
+  .savor-grid.is-two-col,
+  .inner-grid,
+  .checkout-cols,
+  .qr-grid,
+  .ngo-metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hub-topbar,
+  .hub-controls,
+  .subpage-banner,
+  .url-publish-bar,
+  .workbench-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .theme-search-input,
+  .ops-search-input {
+    max-inline-size: 100%;
+    inline-size: 100%;
+  }
+  .seg {
+    max-inline-size: 100%;
+    overflow-x: auto;
+  }
+  .ai-brief-top,
+  .recommend-banner {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ai-drawer {
+    inline-size: 100%;
+  }
+  .card-media-stage .compact-view {
+    display: none;
+  }
+  .product-ops-row,
+  .order-ops-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .row-controls {
+    inline-size: 100%;
+    justify-content: space-between;
+  }
+  button,
+  button.nav-tab,
+  button.live-shop-pill,
+  button.chip,
+  button.dock-send,
+  .seg button,
+  .ai-prompts button,
+  .mood-swatch-btn {
+    min-block-size: 2.75rem;
+  }
+  .ai-close-btn,
+  .a11y-menu summary {
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+  }
+}

@@ -5,7 +5,8 @@ Free English storefront builder and sub-page host (`mainsite.com/<shopslug>`) fo
 ## Live Preview
 
 - **Neighbour Studio (Main Prototype):** https://kin-hui.github.io/COMP2003HK-Computing-Group-Project-Group3/
-- **Example Live Storefront (`NOIR / FORM`):** https://kin-hui.github.io/COMP2003HK-Computing-Group-Project-Group3/shop-studio/#/shop/noirform
+- **Customer View Demo Shop (`Mud & Charm Craft` — Handmade Pottery, Amulets, Earrings & Rings):** https://kin-hui.github.io/COMP2003HK-Computing-Group-Project-Group3/shop-studio/#/shop/mudandcharm
+- **Customer View Demo Shop (`Clothy & Oak`):** https://kin-hui.github.io/COMP2003HK-Computing-Group-Project-Group3/shop-studio/#/shop/clothysell
 - **Earlier Mall Demo (Baseline, locked):** https://kin-hui.github.io/COMP2003HK-Computing-Group-Project-Group3/web/
 
 ---
@@ -41,7 +42,8 @@ Free English storefront builder and sub-page host (`mainsite.com/<shopslug>`) fo
 2. **Verify and protect the project goal, direction & design (do not drift!)**
    - Read [`AGENTS.md`](AGENTS.md), [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md), and the user's assigned piece README under `modules/pN-*/README.md`.
    - Keep the **project goal** intact: free English storefront builder for 2003 NGO, HK$0.00 platform fee, direct seller QR (PayMe / FPS / AlipayHK), strict seller privacy boundary, and immutable `shopId`.
-   - Keep the **visual style & architecture** intact: clean neutral white host shell, `shop-studio/tokens.css`, `Plus Jakarta Sans`, 17 decoupled color themes × 16 vetted layout frames, accessible `A-/A/A+` + High Contrast, and **zero-build vanilla ES modules**. Do **not** redesign the shell, swap in React/Tailwind/bundlers, or alter existing themes/frames.
+   - Keep the **visual style & architecture** intact: clean neutral white host shell, `shop-studio/tokens.css`, `Plus Jakarta Sans`, 17 decoupled color themes × 16 vetted layout frames, accessible `A-/A/A+` + High Contrast, **PC + Tablet + Mobile responsiveness (`360px–1440px+`)**, and **zero-build vanilla ES modules**. Do **not** redesign the shell, swap in React/Tailwind/bundlers, or alter existing themes/frames.
+   - **Mandatory Product, Stock & Photo Tagging Standard (AI-Ready):** Every product, stock item, and demo/product photo MUST include structured controlled tags (`tags` and `photoTags`) from `TAG_TAXONOMY` in [`contracts/ai-capabilities.js`](contracts/ai-capabilities.js) (type, occasion, dietary, color, material, story — e.g. `handmade`, `clay`, `amulet`, `earrings`, `rings`, `jewelry`, `mugs`, `small-batch`, `gift`). This ensures the Customer AI Helper and Seller AI Copilot can read structured tags accurately for recommendations, photo search, and stock insights.
 3. **Never break anything that already works**
    - Run `node shop-studio/check.mjs` before and after every change — it must exit `0`.
    - Visually test affected flows in the local browser at `http://localhost:8767/shop-studio/`.
