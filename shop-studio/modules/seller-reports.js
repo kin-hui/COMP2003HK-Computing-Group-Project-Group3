@@ -85,7 +85,7 @@ export function getSellerReport(
     if (!product || product.shopId !== shopId) continue;
 
     const qty = typeof product.qty === "number" ? product.qty : product.stock;
-    if (typeof qty === "number" && qty <= LOW_STOCK_THRESHOLD) {
+    if (Number.isInteger(qty) && qty >= 0 && qty <= LOW_STOCK_THRESHOLD) {
       lowStockAlerts.push({
         productId: product.productId ?? product.id,
         name: product.name ?? product.title ?? "",
