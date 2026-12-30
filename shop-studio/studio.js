@@ -513,6 +513,8 @@ const state = {
   aiOpen: false,
   aiMode: "customer",
   aiBusy: false,
+  themeSearch: "",
+  moodSkin: "",
   aiMessages: [
     {
       role: "assistant",
@@ -1484,7 +1486,10 @@ function renderPresetCard(preset, currentShop) {
     catalog: "Quick-Shop Grid",
   };
 
-  return h("article", { class: `theme-card-2026 skin-${skin} ${isSelected ? "is-active" : ""}` }, [
+  return h("article", {
+    class: `theme-card-2026 skin-${skin} ${isSelected ? "is-active" : ""}`,
+    "data-reveal": "",
+  }, [
     h("div", {
       class: "card-media-stage",
       "data-action": "inspect-preset",
@@ -1571,6 +1576,7 @@ function render() {
   syncDialog();
   renderAiDrawer();
   wireRails(document);
+  wireScrollMotion(main);
   persistState();
   const key = `${state.role}|${state.view}|${state.active}|${state.liveSlug}`;
   if (focusKey && focusKey !== key) {
@@ -1578,6 +1584,55 @@ function render() {
     if (heading) heading.focus();
   }
   focusKey = key;
+}
+
+let scrollBarBound = false;
+function wireScrollMotion(root) {
+  if (typeof window === "undefined") return;
+  if (!scrollBarBound) {
+    scrollBarBound = true;
+    const bar = document.querySelector("#top-bar");
+    const progress = document.querySelector("#scroll-progress");
+    let ticking = false;
+    const syncScroll = () => {
+      ticking = false;
+      const y = window.scrollY || 0;
+      if (bar) bar.classList.toggle("is-scrolled", y > 12);
+      if (progress) {
+        const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+        const ratio = Math.min(1, Math.max(0, y / max));
+        progress.style.transform = `scaleX(${ratio.toFixed(4)})`;
+      }
+    };
+    window.addEventListener("scroll", () => {
+      if (!ticking) {
+        ticking = true;
+        requestAnimationFrame(syncScroll);
+      }
+    }, { passive: true });
+    syncScroll();
+  }
+
+  if (!root) return;
+  const targets = [...root.querySelectorAll("[data-reveal]")];
+  if (!targets.length) return;
+
+  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduced || typeof IntersectionObserver === "undefined") {
+    for (const el of targets) el.classList.add("is-visible");
+    return;
+  }
+
+  const io = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) {
+        entry.target.classList.add("is-visible");
+        io.unobserve(entry.target);
+      }
+    }
+  }, { rootMargin: "0px 0px -36px 0px", threshold: 0.06 });
+
+  for (const el of targets) io.observe(el);
 }
 
 function paintSessionBar() {
@@ -1640,42 +1695,103 @@ function paintNav() {
 
 function loginView() {
   const publishedShops = Object.values(state.shops).filter((s) => s.published).map((s) => s.published);
+  const featured = publishedShops[0] || Object.values(state.shops)[0];
+  const roleMeta = {
+    "acc-admin": { tag: "NGO Admin", scope: "Directory & Sub-page Provisioning", icon: "🏛" },
+    "acc-owner1": { tag: "Established Shop", scope: "Live Draft · /clothysell", icon: "🧵" },
+    "acc-owner2": { tag: "New Shop Wizard", scope: "First-Time Naming · Isolated Draft", icon: "✨" },
+  };
+
   return h("div", { class: "auth-page" }, [
-    h("div", { class: "auth-hero" }, [
-      h("span", { class: "frame-badge" }, ["2003 NGO · Phase-1 Account Portal"]),
-      h("h1", { tabindex: "-1" }, ["Sign in to Neighbour Studio"]),
-      h("p", { class: "note" }, ["Separate workspaces for 2003 NGO Site Admin and individual Shop Owners. Every shop's edits stay saved under its own account."]),
-    ]),
-    h("div", { class: "demo-account-grid" }, DEMO_ACCOUNTS.map((acc) => h("article", { class: "demo-account-card" }, [
-      h("div", {}, [
-        h("span", { class: "tpl-kicker" }, [acc.badge]),
-        h("h2", {}, [acc.displayName]),
-        h("p", { class: "slot-meta" }, [acc.email]),
-        h("p", { class: "note" }, [acc.summary]),
+    h("section", { class: "auth-split-hero", "data-reveal": "" }, [
+      h("div", { class: "auth-hero-copy" }, [
+        h("span", { class: "announce-pill" }, ["2003 NGO · Zero-Fee Neighbourhood Commerce"]),
+        h("h1", { class: "auth-title", tabindex: "-1" }, ["Sign in to Neighbour Studio"]),
+        h("p", { class: "lead auth-lead" }, [
+          "Build a warm, modern neighbourhood storefront in minutes. Separate isolated accounts for 2003 NGO Site Admin and every Shop Owner.",
+        ]),
+        h("div", { class: "auth-value-pills" }, [
+          h("span", { class: "glass-pill" }, ["HK$0 Platform Fee"]),
+          h("span", { class: "glass-pill" }, ["17 Themes × 16 Layouts"]),
+          h("span", { class: "glass-pill" }, ["Direct PayMe / FPS / AlipayHK"]),
+        ]),
       ]),
-      h("button", {
-        class: "primary full-btn",
-        "data-action": "quick-login",
-        "data-id": acc.id,
-      }, [`Sign in as ${acc.role === "ngo" ? "Site Admin" : acc.displayName.split(" ")[0]} →`]),
-    ]))),
-    h("form", { id: "login-form", class: "auth-form-card" }, [
-      h("h2", {}, ["Or sign in with account email"]),
-      field("Account email", "login-email", "email", "", "email"),
-      state.loginError ? h("p", { class: "error", role: "alert" }, [state.loginError]) : null,
-      h("button", { type: "submit", class: "primary full-btn" }, ["Continue →"]),
-      h("p", { class: "slot-meta" }, ["Phase-1 prototype accounts: admin@2003ngo.hk, owner1@clothyoak.hk, owner2@newmaker.hk."]),
+      featured
+        ? h("div", { class: "auth-showcase-card" }, [
+            h("div", { class: "auth-showcase-chrome" }, [
+              h("span", { class: "chrome-dots", "aria-hidden": "true" }, [
+                h("i", {}), h("i", {}), h("i", {}),
+              ]),
+              h("span", { class: "preview-path" }, [`mainsite.com/${featured.slug}`]),
+              h("span", { class: "status-dot is-live" }, ["Live"]),
+            ]),
+            h("div", { class: "auth-showcase-media" }, [
+              h("img", { src: featured.photoUrl || featured.preset, alt: `${featured.name} live storefront preview` }),
+              h("div", { class: "auth-showcase-glass" }, [
+                h("span", { class: "tpl-kicker" }, ["Community Storefront"]),
+                h("strong", {}, [featured.name]),
+                h("span", { class: "slot-meta" }, [`${(featured.products || []).length} items ready · Free pickup & QR`]),
+              ]),
+            ]),
+          ])
+        : null,
     ]),
-    publishedShops.length
-      ? h("div", { class: "public-browse-bar" }, [
-          h("span", { class: "slot-meta" }, ["Shopping as a customer? Browse live public shops without signing in:"]),
-          h("div", { class: "actions" }, publishedShops.map((s) => h("button", {
-            class: "chip",
-            "data-action": "switch-live",
-            "data-slug": s.slug,
-          }, [`/${s.slug} ↗`]))),
-        ])
-      : null,
+
+    h("section", { class: "auth-accounts-section", "aria-labelledby": "accounts-heading" }, [
+      h("div", { class: "auth-section-head", "data-reveal": "" }, [
+        h("h2", { id: "accounts-heading" }, ["Quick demo sign-in"]),
+        h("p", { class: "note" }, ["Choose a role below to test isolated workspaces — every change saves locally to that account."]),
+      ]),
+      h("div", { class: "demo-account-grid" }, DEMO_ACCOUNTS.map((acc, idx) => {
+        const meta = roleMeta[acc.id] || { tag: acc.badge, scope: acc.email, icon: "●" };
+        return h("article", {
+          class: `demo-account-card ${acc.role === "ngo" ? "is-ngo" : ""}`,
+          "data-reveal": "",
+          style: `--reveal-delay: ${idx * 60}ms`,
+        }, [
+          h("div", { class: "account-card-top" }, [
+            h("div", { class: "account-card-badges" }, [
+              h("span", { class: "account-icon", "aria-hidden": "true" }, [meta.icon]),
+              h("span", { class: "tpl-kicker" }, [meta.tag]),
+            ]),
+            h("h3", {}, [acc.displayName]),
+            h("p", { class: "account-email" }, [acc.email]),
+            h("p", { class: "note" }, [acc.summary]),
+            h("span", { class: "account-scope-chip" }, [meta.scope]),
+          ]),
+          h("button", {
+            class: "primary full-btn",
+            "data-action": "quick-login",
+            "data-id": acc.id,
+          }, [`Enter as ${acc.role === "ngo" ? "Site Admin" : acc.displayName.split(" ")[0]} →`]),
+        ]);
+      })),
+    ]),
+
+    h("div", { class: "auth-bottom-grid", "data-reveal": "" }, [
+      h("form", { id: "login-form", class: "auth-form-card" }, [
+        h("h2", {}, ["Or sign in with account email"]),
+        field("Account email", "login-email", "email", "", "email"),
+        state.loginError ? h("p", { class: "error", role: "alert" }, [state.loginError]) : null,
+        h("button", { type: "submit", class: "primary full-btn" }, ["Continue with email →"]),
+        h("p", { class: "slot-meta" }, ["Demo emails: admin@2003ngo.hk · owner1@clothyoak.hk · owner2@newmaker.hk"]),
+      ]),
+      publishedShops.length
+        ? h("div", { class: "public-browse-card" }, [
+            h("span", { class: "tpl-kicker" }, ["Customer Mode · No Sign-In Required"]),
+            h("h2", {}, ["Browse live neighbourhood shops"]),
+            h("p", { class: "note" }, ["Explore published storefronts or open the AI Helper to discover products by budget and tag."]),
+            h("div", { class: "actions" }, [
+              ...publishedShops.map((s) => h("button", {
+                class: "chip",
+                "data-action": "switch-live",
+                "data-slug": s.slug,
+              }, [`mainsite.com/${s.slug} ↗`])),
+              h("button", { class: "chip", "data-action": "open-ai-customer" }, ["Ask AI Helper ↗"]),
+            ]),
+          ])
+        : null,
+    ]),
   ]);
 }
 
@@ -1797,8 +1913,14 @@ function closeInspect() {
 function homeView() {
   const shop = current();
   const suggested = PRESET_GALLERY.find((p) => p.key === state.suggestionKey);
-  const layoutPresets = PRESET_GALLERY.filter((p) => p.axis === "layout");
-  const productPresets = PRESET_GALLERY.filter((p) => p.axis === "product");
+  const q = state.themeSearch.trim().toLowerCase();
+  const matchesQuery = (p) => {
+    if (!q) return true;
+    const hay = [p.name, p.eyebrow, p.note, p.tagline, p.skin, p.variant, ...(p.tags || [])].join(" ").toLowerCase();
+    return hay.includes(q);
+  };
+  const layoutPresets = PRESET_GALLERY.filter((p) => p.axis === "layout" && matchesQuery(p));
+  const productPresets = PRESET_GALLERY.filter((p) => p.axis === "product" && matchesQuery(p));
 
   const tryoutVariantMap = {
     clothing: "rail",
@@ -1816,6 +1938,10 @@ function homeView() {
     tryoutVariantMap[state.showcaseNiche] || "split",
     "published",
   );
+  if (state.moodSkin) {
+    liveDemoShop.skin = state.moodSkin;
+    liveDemoShop.design.skin = state.moodSkin;
+  }
 
   return h("div", { class: "home-2026" }, [
     /* Hero Section with Floating Photo Cards on Wings */
@@ -1885,28 +2011,45 @@ function homeView() {
       ]),
     ]),
 
-    /* 2-Direction Filter Bar */
+    /* 2-Direction Filter Bar + Live Theme Search */
     h("section", { class: "direction-hub", "aria-labelledby": "hub-heading" }, [
-      h("div", { class: "hub-topbar" }, [
+      h("div", { class: "hub-topbar", "data-reveal": "" }, [
         h("div", {}, [
           h("h2", { id: "hub-heading", class: "section-heading" }, ["Choose your starting direction"]),
           h("p", { class: "note" }, ["Start from a pure visual architecture (Layout-Facing) or a niche-tailored photography kit (Product-Facing)."]),
         ]),
-        h("div", { class: "seg axis-filter", role: "group", "aria-label": "Filter theme direction" }, [
-          ["all", `All Themes (${PRESET_GALLERY.length})`],
-          ["layout", `1. Layout / Design-Facing (${layoutPresets.length})`],
-          ["product", `2. Style & Product Themes (${productPresets.length})`],
-        ].map(([id, label]) => h("button", {
-          "aria-pressed": String(state.directionAxis === id),
-          "data-action": "filter-axis",
-          "data-id": id,
-        }, [label]))),
+        h("div", { class: "hub-controls" }, [
+          h("input", {
+            id: "theme-search",
+            type: "search",
+            class: "theme-search-input",
+            placeholder: "Filter themes (e.g. mug, dark, pet, split)...",
+            value: state.themeSearch,
+            "aria-label": "Filter themes by keyword",
+          }),
+          h("div", { class: "seg axis-filter", role: "group", "aria-label": "Filter theme direction" }, [
+            ["all", `All (${layoutPresets.length + productPresets.length})`],
+            ["layout", `Layout (${layoutPresets.length})`],
+            ["product", `Moods (${productPresets.length})`],
+          ].map(([id, label]) => h("button", {
+            "aria-pressed": String(state.directionAxis === id),
+            "data-action": "filter-axis",
+            "data-id": id,
+          }, [label]))),
+        ]),
       ]),
 
+      (!layoutPresets.length && !productPresets.length)
+        ? h("div", { class: "empty-ops-box" }, [
+            h("p", {}, [`No themes matched "${state.themeSearch}".`]),
+            h("button", { class: "chip", "data-action": "clear-theme-search" }, ["Show all themes"]),
+          ])
+        : null,
+
       /* Direction 1: Layout / Design-Facing */
-      state.directionAxis !== "product"
+      (state.directionAxis !== "product" && layoutPresets.length)
         ? h("div", { class: "direction-block" }, [
-            h("div", { class: "block-header" }, [
+            h("div", { class: "block-header", "data-reveal": "" }, [
               h("span", { class: "axis-badge axis-layout" }, ["Direction 01 · Layout & Design-Facing"]),
               h("h3", {}, ["Pick by visual architecture & motion"]),
               h("p", { class: "note" }, ["For sellers who care most about how buyers browse: horizontal lookbook rail vs. structured split-hero bento grid."]),
@@ -1916,9 +2059,9 @@ function homeView() {
         : null,
 
       /* Direction 2: 7 Distinct Style & Product Themes */
-      state.directionAxis !== "layout"
+      (state.directionAxis !== "layout" && productPresets.length)
         ? h("div", { class: "direction-block" }, [
-            h("div", { class: "block-header" }, [
+            h("div", { class: "block-header", "data-reveal": "" }, [
               h("span", { class: "axis-badge axis-product" }, ["Direction 02 · Style & Product Themes (7 Moods)"]),
               h("h3", {}, ["Pick by brand mood & what you sell"]),
               h("p", { class: "note" }, ["Each theme carries its own color palette and photography: Muji Warm, Nature & Farm, Monochrome Cool, Holiday, Ocean & Fish, Cartoon Pop, and Pets."]),
@@ -1929,11 +2072,11 @@ function homeView() {
     ]),
 
     /* Interactive Live Storefront Playground on Home */
-    h("section", { class: "live-tryout-section", "aria-labelledby": "tryout-heading" }, [
+    h("section", { class: "live-tryout-section", "aria-labelledby": "tryout-heading", "data-reveal": "" }, [
       h("div", { class: "hub-topbar" }, [
         h("div", {}, [
-          h("h2", { id: "tryout-heading", class: "section-heading" }, ["Test-drive any theme live"]),
-          h("p", { class: "note" }, ["The main studio stays neutral white while each storefront switches into its own theme palette and photos."]),
+          h("h2", { id: "tryout-heading", class: "section-heading" }, ["Test-drive any theme & color palette live"]),
+          h("p", { class: "note" }, ["Mix any of the 7 storefront photography kits with all 17 curated color palettes below — the studio stays crisp neutral white."]),
         ]),
         h("div", { class: "seg", role: "group", "aria-label": "Switch live sample theme" }, [
           ["clothing", "Muji"],
@@ -1948,6 +2091,17 @@ function homeView() {
           "data-action": "switch-tryout",
           "data-id": niche,
         }, [label]))),
+      ]),
+      h("div", { class: "mood-swatch-strip", role: "group", "aria-label": "Try 17 curated color palettes" }, [
+        ...THEME_SKINS_META.map((skin) => h("button", {
+          class: `mood-swatch-btn ${(state.moodSkin || liveDemoShop.skin) === skin.id ? "is-on" : ""}`,
+          "aria-pressed": String((state.moodSkin || liveDemoShop.skin) === skin.id),
+          "data-action": "preview-mood",
+          "data-id": skin.id,
+        }, [
+          h("span", { class: "swatch-dot", style: `background:${skin.accent}` }),
+          skin.label,
+        ])),
       ]),
       h("div", { class: "tryout-frame" }, [
         storefront(liveDemoShop, state.tplTab, true),
@@ -2729,6 +2883,15 @@ function bind() {
       }
     });
   }
+  const aiBackdrop = document.querySelector("#ai-backdrop");
+  if (aiBackdrop) {
+    aiBackdrop.addEventListener("click", () => {
+      if (state.aiOpen) {
+        state.aiOpen = false;
+        render();
+      }
+    });
+  }
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && state.aiOpen) {
       state.aiOpen = false;
@@ -2776,6 +2939,15 @@ function bind() {
   });
   document.addEventListener("change", onChange);
   document.addEventListener("input", (event) => {
+    if (event.target && event.target.id === "theme-search") {
+      state.themeSearch = event.target.value;
+      render();
+      const box = document.querySelector("#theme-search");
+      if (box) {
+        box.focus();
+        box.setSelectionRange(box.value.length, box.value.length);
+      }
+    }
     if (event.target && event.target.id === "product-search") {
       state.productSearch = event.target.value;
       render();
@@ -2839,11 +3011,25 @@ function buildStudioAiRunner() {
 
 function renderAiDrawer() {
   const drawer = document.querySelector("#ai-drawer");
+  const backdrop = document.querySelector("#ai-backdrop");
   const trigger = document.querySelector("#ai-open");
   if (trigger) trigger.setAttribute("aria-expanded", String(state.aiOpen));
   if (!drawer) return;
-  drawer.hidden = !state.aiOpen;
+
+  drawer.classList.toggle("is-open", state.aiOpen);
+  drawer.setAttribute("aria-hidden", String(!state.aiOpen));
+  if (backdrop) {
+    backdrop.classList.toggle("is-open", state.aiOpen);
+    backdrop.setAttribute("aria-hidden", String(!state.aiOpen));
+  }
   if (!state.aiOpen) return;
+
+  const shop = current();
+  const contextLabel = state.aiMode === "customer"
+    ? `Searching ${Object.values(state.shops).filter((s) => s.published).length} published neighbourhood shops`
+    : state.role === "owner" && shop
+      ? `Draft copilot for ${shop.name} (/${shop.slug})`
+      : "Sign in as a Shop Owner to preview draft edits";
 
   const quickPrompts = state.aiMode === "customer"
     ? [
@@ -2859,11 +3045,19 @@ function renderAiDrawer() {
 
   drawer.replaceChildren(
     h("div", { class: "ai-drawer-head" }, [
-      h("div", {}, [
-        h("h2", {}, ["Free AI Helper"]),
-        h("span", { class: "ai-msg-meta" }, ["Zero-cost · Scoped & Privacy-Safe"]),
+      h("div", { class: "ai-head-title" }, [
+        h("span", { class: "ai-status-dot", "aria-hidden": "true" }),
+        h("div", {}, [
+          h("h2", {}, ["AI Helper"]),
+          h("span", { class: "ai-msg-meta" }, ["Zero-cost · Scoped & Privacy-Safe"]),
+        ]),
       ]),
-      h("button", { "data-action": "ai-close", "aria-label": "Close AI Helper" }, ["Close"]),
+      h("div", { class: "ai-head-actions" }, [
+        state.aiMessages.length > 1
+          ? h("button", { class: "chip", "data-action": "ai-clear", "aria-label": "Clear conversation" }, ["Clear"])
+          : null,
+        h("button", { class: "ai-close-btn", "data-action": "ai-close", "aria-label": "Close AI Helper" }, ["✕"]),
+      ]),
     ]),
     h("div", { class: "ai-mode-bar", role: "group", "aria-label": "AI Assistant Mode" }, [
       h("button", {
@@ -2877,65 +3071,76 @@ function renderAiDrawer() {
         "aria-pressed": String(state.aiMode === "seller"),
       }, ["Shop Owner Copilot"]),
     ]),
-    h("div", { class: "ai-thread", "aria-live": "polite" }, state.aiMessages.map((msg, idx) => h("div", {
-      class: `ai-msg ${msg.role === "user" ? "is-user" : ""}`,
-    }, [
-      h("p", {}, [msg.reply]),
-      msg.cards && msg.cards.length
-        ? h("ul", { class: "ai-card-list" }, msg.cards.map((item) => h("li", { class: "ai-prod-card" }, [
-            h("div", {}, [
-              h("strong", {}, [item.name]),
-              h("div", { class: "ai-msg-meta" }, [`${item.shopName} · ${formatHkd(item.cents)} · ${item.qty} in stock`]),
-            ]),
-            h("button", {
-              class: "chip",
-              "data-action": "switch-live",
-              "data-slug": item.slug,
-            }, ["View →"]),
-          ])))
-        : null,
-      msg.report
-        ? h("div", { class: "ai-report-grid" }, [
-            ...(msg.report.stock
-              ? [
-                  h("div", { class: "ai-report-box" }, [
-                    h("span", { class: "ai-msg-meta" }, ["Total SKUs / Low"]),
-                    h("strong", { class: "num" }, [`${msg.report.stock.totalSkus} SKUs · ${msg.report.stock.lowStockCount} low`]),
-                  ]),
-                  h("div", { class: "ai-report-box" }, [
-                    h("span", { class: "ai-msg-meta" }, ["Out / Sell-by"]),
-                    h("strong", { class: "num" }, [`${msg.report.stock.outOfStockCount} out · ${msg.report.stock.expiringSoonCount} dated`]),
-                  ]),
-                ]
-              : []),
-            ...(msg.report.sales
-              ? [
-                  h("div", { class: "ai-report-box" }, [
-                    h("span", { class: "ai-msg-meta" }, ["Confirmed Orders"]),
-                    h("strong", { class: "num" }, [`${msg.report.sales.confirmedOrders} orders (${msg.report.sales.unitsSold} units)`]),
-                  ]),
-                  h("div", { class: "ai-report-box" }, [
-                    h("span", { class: "ai-msg-meta" }, ["Confirmed Sales"]),
-                    h("strong", { class: "num" }, [formatHkd(msg.report.sales.earningsCents)]),
-                  ]),
-                ]
-              : []),
+    h("div", { class: "ai-context-strip" }, [
+      h("span", { class: "ai-context-text" }, [contextLabel]),
+    ]),
+    h("div", { class: "ai-thread", "aria-live": "polite" }, [
+      ...state.aiMessages.map((msg, idx) => h("div", {
+        class: `ai-msg ${msg.role === "user" ? "is-user" : "is-assistant"}`,
+      }, [
+        h("p", {}, [msg.reply]),
+        msg.cards && msg.cards.length
+          ? h("ul", { class: "ai-card-list" }, msg.cards.map((item) => h("li", { class: "ai-prod-card" }, [
+              h("div", {}, [
+                h("strong", {}, [item.name]),
+                h("div", { class: "ai-msg-meta" }, [`${item.shopName} · ${formatHkd(item.cents)} · ${item.qty} in stock`]),
+              ]),
+              h("button", {
+                class: "chip",
+                "data-action": "switch-live",
+                "data-slug": item.slug,
+              }, ["View →"]),
+            ])))
+          : null,
+        msg.report
+          ? h("div", { class: "ai-report-grid" }, [
+              ...(msg.report.stock
+                ? [
+                    h("div", { class: "ai-report-box" }, [
+                      h("span", { class: "ai-msg-meta" }, ["Total SKUs / Low"]),
+                      h("strong", { class: "num" }, [`${msg.report.stock.totalSkus} SKUs · ${msg.report.stock.lowStockCount} low`]),
+                    ]),
+                    h("div", { class: "ai-report-box" }, [
+                      h("span", { class: "ai-msg-meta" }, ["Out / Sell-by"]),
+                      h("strong", { class: "num" }, [`${msg.report.stock.outOfStockCount} out · ${msg.report.stock.expiringSoonCount} dated`]),
+                    ]),
+                  ]
+                : []),
+              ...(msg.report.sales
+                ? [
+                    h("div", { class: "ai-report-box" }, [
+                      h("span", { class: "ai-msg-meta" }, ["Confirmed Orders"]),
+                      h("strong", { class: "num" }, [`${msg.report.sales.confirmedOrders} orders (${msg.report.sales.unitsSold} units)`]),
+                    ]),
+                    h("div", { class: "ai-report-box" }, [
+                      h("span", { class: "ai-msg-meta" }, ["Confirmed Sales"]),
+                      h("strong", { class: "num" }, [formatHkd(msg.report.sales.earningsCents)]),
+                    ]),
+                  ]
+                : []),
+            ])
+          : null,
+        msg.draftPatch
+          ? h("div", { class: "frame-toolbar" }, [
+              h("button", {
+                class: "primary",
+                "data-action": "ai-apply-draft",
+                "data-id": String(idx),
+              }, ["Preview in Draft"]),
+              h("button", { "data-action": "undo-frame" }, ["Undo frame"]),
+            ])
+          : null,
+        msg.toolsUsed && msg.toolsUsed.length
+          ? h("span", { class: "ai-msg-meta" }, [`Tools: ${msg.toolsUsed.join(", ")} (${msg.source || "local"})`])
+          : null,
+      ])),
+      state.aiBusy
+        ? h("div", { class: "ai-msg is-assistant ai-typing", role: "status", "aria-label": "AI Helper is thinking" }, [
+            h("span", { class: "typing-dots", "aria-hidden": "true" }, [h("i", {}), h("i", {}), h("i", {})]),
+            h("span", { class: "ai-msg-meta" }, ["Thinking..."]),
           ])
         : null,
-      msg.draftPatch
-        ? h("div", { class: "frame-toolbar" }, [
-            h("button", {
-              class: "primary",
-              "data-action": "ai-apply-draft",
-              "data-id": String(idx),
-            }, ["Preview in Draft"]),
-            h("button", { "data-action": "undo-frame" }, ["Undo frame"]),
-          ])
-        : null,
-      msg.toolsUsed && msg.toolsUsed.length
-        ? h("span", { class: "ai-msg-meta" }, [`Tools: ${msg.toolsUsed.join(", ")} (${msg.source || "local"})`])
-        : null,
-    ]))),
+    ]),
     h("div", { class: "ai-drawer-foot" }, [
       h("div", { class: "ai-prompts" }, quickPrompts.map((p) => h("button", {
         class: "chip",
@@ -3161,6 +3366,33 @@ function onAction(event) {
     return;
   }
 
+  if (action === "ai-clear") {
+    state.aiMessages = state.aiMessages.slice(0, 1);
+    render();
+    return;
+  }
+
+  if (action === "open-ai-customer") {
+    state.aiMode = "customer";
+    state.aiOpen = true;
+    render();
+    const input = document.querySelector("#ai-input");
+    if (input) input.focus();
+    return;
+  }
+
+  if (action === "preview-mood") {
+    state.moodSkin = id || "";
+    render();
+    return;
+  }
+
+  if (action === "clear-theme-search") {
+    state.themeSearch = "";
+    render();
+    return;
+  }
+
   if (action === "ai-mode") {
     state.aiMode = id === "seller" ? "seller" : "customer";
     render();
@@ -3356,6 +3588,7 @@ function onAction(event) {
     const tryout = document.querySelector(".live-tryout-section");
     runScoped(tryout, () => {
       state.showcaseNiche = id;
+      state.moodSkin = "";
       state.railCat = 0;
       render();
     });
