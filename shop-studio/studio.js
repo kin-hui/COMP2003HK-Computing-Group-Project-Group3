@@ -1550,8 +1550,13 @@ function setRole(role) {
 
 function go(view) {
   if (state.role === "ngo" && view !== "shops" && view !== "live-shop") return;
+  const leavingLiveShop = state.view === "live-shop" && view !== "live-shop";
   state.view = view;
   if (view === "live-shop" && !state.liveSlug) state.liveSlug = current().slug;
+  if (leavingLiveShop) {
+    state.tplTab = "storefront";
+    state.previewShop = null;
+  }
   syncHash();
   render();
 }
