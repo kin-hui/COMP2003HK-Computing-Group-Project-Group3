@@ -3856,15 +3856,21 @@ function onAction(event) {
 
 function matchPresetFromText(raw) {
   const v = String(raw || "").toLowerCase();
+  // 1. Product & category keywords ALWAYS take priority over color words
+  //    (so "hiking product in grey color" matches Outdoor & Hiking + Grey color, not Noir Form!)
   if (/\b(pet|pets|cat|cats|dog|dogs|animal|paw|paws|puppy|kitten|leash)\b/.test(v)) return PRESET_GALLERY.find((p) => p.key === "style-pet");
   if (/\b(cartoon|anime|sticker|stickers|toy|toys|plush|cute|pop|comic|illustration)\b/.test(v)) return PRESET_GALLERY.find((p) => p.key === "style-cartoon");
-  if (/\b(water|ocean|sea|fish|seafood|prawn|surf|dive|swim|coastal|beach)\b/.test(v)) return PRESET_GALLERY.find((p) => p.key === "style-water");
+  if (/\b(fish|seafood|prawn|oyster|sashimi|surf|dive|swim|coastal|beach|water sport|water-sport)\b/.test(v)) return PRESET_GALLERY.find((p) => p.key === "style-water");
   if (/\b(christmas|xmas|holiday|festival|festive|gift|hamper|new year|winter)\b/.test(v)) return PRESET_GALLERY.find((p) => p.key === "style-holiday");
-  if (/\b(black|white|grey|gray|mono|monochrome|cool|streetwear|minimalist|dark|tech)\b/.test(v)) return PRESET_GALLERY.find((p) => p.key === "style-mono");
-  if (/\b(nature|outdoor|hike|hiking|camp|veggie|vegetable|fruit|fruits|farm|organic|harvest|cherry|orange)\b/.test(v)) return PRESET_GALLERY.find((p) => p.key === "style-nature");
+  if (/\b(nature|outdoor|hike|hiking|camp|camping|trail|veggie|vegetable|fruit|fruits|farm|organic|harvest|cherry|orange)\b/.test(v)) return PRESET_GALLERY.find((p) => p.key === "style-nature");
   if (/\b(muji|furniture|coffee|mug|mugs|ceramic|pottery|cloth|clothing|linen|handmade|craft)\b/.test(v)) return PRESET_GALLERY.find((p) => p.key === "style-muji");
+  if (/\b(streetwear|tech|architectural|gadget)\b/.test(v)) return PRESET_GALLERY.find((p) => p.key === "style-mono");
+  // 2. Layout keywords
   if (/\b(bento|grid|split)\b/.test(v)) return PRESET_GALLERY.find((p) => p.key === "layout-bento");
   if (/\b(rail|horizontal|runway|lookbook)\b/.test(v)) return PRESET_GALLERY.find((p) => p.key === "layout-showroom");
+  // 3. Pure color/mood fallback when no product category was mentioned
+  if (/\b(water|ocean|sea)\b/.test(v)) return PRESET_GALLERY.find((p) => p.key === "style-water");
+  if (/\b(black|white|grey|gray|mono|monochrome|cool|minimalist|dark)\b/.test(v)) return PRESET_GALLERY.find((p) => p.key === "style-mono");
   const fallbackTheme = suggestTheme(v);
   if (fallbackTheme === "bloom") return PRESET_GALLERY.find((p) => p.key === "style-nature");
   if (fallbackTheme === "field") return PRESET_GALLERY.find((p) => p.key === "style-muji");
