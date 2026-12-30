@@ -850,8 +850,9 @@ button.dock-send {
   background: var(--compact-shell);
   box-shadow: var(--shadow-compact);
   display: grid;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto minmax(0, 1fr);
   gap: var(--space-3xs);
+  overflow: hidden;
   transition: transform var(--dur-short) var(--ease-out);
 }
 .card-media-stage .compact-view {
@@ -871,21 +872,25 @@ button.dock-send {
 .compact-screen {
   background: var(--surface);
   border-radius: 0.8rem;
-  overflow: clip;
+  overflow: hidden;
+  min-block-size: 0;
+  block-size: 100%;
   display: grid;
-  grid-template-rows: 1.1fr 0.9fr;
+  grid-template-rows: minmax(0, 1.15fr) minmax(0, 0.85fr);
   gap: var(--space-2xs);
   padding: var(--space-2xs);
 }
 .compact-hero-img {
   position: relative;
   border-radius: var(--space-2xs);
-  overflow: clip;
+  overflow: hidden;
+  min-block-size: 0;
 }
 .compact-hero-img img {
   inline-size: 100%;
   block-size: 100%;
   object-fit: cover;
+  display: block;
 }
 .compact-hero-overlay {
   position: absolute;
@@ -905,20 +910,24 @@ button.dock-send {
 }
 .compact-thumbs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-3xs);
-}
-.compact-thumb-card {
-  display: grid;
-  grid-template-rows: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--space-3xs);
   min-block-size: 0;
 }
+.compact-thumb-card {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 2px;
+  min-block-size: 0;
+  min-inline-size: 0;
+}
 .compact-thumb-card img {
   inline-size: 100%;
-  block-size: 3.2rem;
+  block-size: 100%;
+  min-block-size: 0;
   object-fit: cover;
   border-radius: var(--space-2xs);
+  display: block;
 }
 .compact-thumb-meta {
   display: grid;
@@ -1415,6 +1424,8 @@ dialog.inspect-dialog::backdrop {
   position: sticky;
   top: 0;
   align-self: start;
+  inline-size: 10.5rem;
+  block-size: 18.5rem;
 }
 .stage-sheet {
   background: var(--surface);
