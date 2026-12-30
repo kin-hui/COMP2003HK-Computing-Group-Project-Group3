@@ -78,14 +78,14 @@ Free English storefront builder and sub-page host (`mainsite.com/<shopslug>`) fo
 
 ### 8 Modular Work Pieces (Per-Piece AI Handoff Guides)
 
-1. [P1 — Host Shell, Auth & Account](modules/p1-host-auth/README.md) *(Kenson)*
-2. [P2 — Storefront Builder, 17 Themes & 16 Frames](modules/p2-builder-themes/README.md) *(Kenson)*
-3. [P3 — Catalog, Stock & Seller Promos](modules/p3-catalog-stock/README.md) *(Member 2)*
-4. [P4 — Discovery & AI Copilot](modules/p4-discovery-ai/README.md) *(Member 2)*
-5. [P5 — Cart, Orders, Seller QR & Fulfilment](modules/p5-orders-qr/README.md) *(Member 3)*
-6. [P6 — Seller Sales & Earnings Report](modules/p6-seller-reports/README.md) *(Member 3)*
-7. [P7 — Notifications (Email + Push)](modules/p7-notifications/README.md) *(Member 4)*
-8. [P8 — NGO Operations, Promos & Community](modules/p8-ngo-community/README.md) *(Member 4)*
+1. [P1 — Host Shell, Auth & Account](modules/p1-host-auth/README.md) *(Kenson — Lead)*
+2. [P2 — Storefront Builder, 17 Themes & 16 Frames](modules/p2-builder-themes/README.md) *(Kenson — Lead)*
+3. [P3 — Catalog, Stock & Seller Promos](modules/p3-catalog-stock/README.md) *(Terry)*
+4. [P4 — Discovery & AI Copilot](modules/p4-discovery-ai/README.md) *(Terry)*
+5. [P5 — Cart, Orders, Seller QR & Fulfilment](modules/p5-orders-qr/README.md) *(KaCFung)*
+6. [P6 — Seller Sales & Earnings Report](modules/p6-seller-reports/README.md) *(KaCFung)*
+7. [P7 — Notifications & Buyer Order Tracking](modules/p7-notifications/README.md) *(sftang2026-plymouth)*
+8. [P8 — NGO Operations, Promos & Community](modules/p8-ngo-community/README.md) *(sftang2026-plymouth)*
 
 ## Run Locally
 

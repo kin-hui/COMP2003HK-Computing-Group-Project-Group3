@@ -63,14 +63,14 @@ Each piece has its own AI-agent handoff README. Edit **only** your owned files; 
 
 | Piece | Owner | Handoff Guide | Core Responsibility |
 | --- | --- | --- | --- |
-| **P1** | Kenson (Lead) | [`modules/p1-host-auth/README.md`](modules/p1-host-auth/README.md) | Host shell, `#/shop/<slug>` router, `A-/A/A+` + High Contrast, 3-role auth, guest follow-up & account deletion |
-| **P2** | Kenson (Lead) | [`modules/p2-builder-themes/README.md`](modules/p2-builder-themes/README.md) | Theme chooser, 17 decoupled skins, 16 frame recipes, `Try another look` + `Undo`, cover + story |
-| **P3** | Member 2 | [`modules/p3-catalog-stock/README.md`](modules/p3-catalog-stock/README.md) | Products, integer cents, stock qty, sell-by windows, checkbox tags, in-shop seller promos |
-| **P4** | Member 2 | [`modules/p4-discovery-ai/README.md`](modules/p4-discovery-ai/README.md) | Categories, sort/filter, constrained AI text chat, visual/photo search |
-| **P5** | Member 3 | [`modules/p5-orders-qr/README.md`](modules/p5-orders-qr/README.md) | Per-shop cart/orders, price snapshots, pickup/delivery, seller QR, private receipt upload & seller-only confirmation |
-| **P6** | Member 3 | [`modules/p6-seller-reports/README.md`](modules/p6-seller-reports/README.md) | Seller-only confirmed order count, units sold, HKD earnings (snapshot prices), low-stock/expiring alerts |
-| **P7** | Member 4 | [`modules/p7-notifications/README.md`](modules/p7-notifications/README.md) | Email + web push notifications for committed order transitions (including guest email), deduplicated |
-| **P8** | Member 4 | [`modules/p8-ngo-community/README.md`](modules/p8-ngo-community/README.md) | NGO add/rename/remove shops, platform promos, ratings/comments, seller replies, abuse report moderation inbox |
+| **P1** | Kenson (Lead) | [`modules/p1-host-auth/README.md`](modules/p1-host-auth/README.md) | Host shell, `#/shop/<slug>` router, `A-/A/A+` + High Contrast, 3-role auth, shared backend boundary & account deletion |
+| **P2** | Kenson (Lead) | [`modules/p2-builder-themes/README.md`](modules/p2-builder-themes/README.md) | Theme chooser, 17 decoupled skins, 16 frame recipes, `Try another look` + `Undo`, cover + story, publish readiness gate |
+| **P3** | Terry | [`modules/p3-catalog-stock/README.md`](modules/p3-catalog-stock/README.md) | Products CRUD, descriptions/variants, integer cents, stock qty, sell-by windows, checkbox tags, in-shop seller promos |
+| **P4** | Terry | [`modules/p4-discovery-ai/README.md`](modules/p4-discovery-ai/README.md) | Reusable Product Detail view (with Add-to-Cart hook), categories/promo/tag filters, product-linked AI chat, visual/photo search |
+| **P5** | KaCFung | [`modules/p5-orders-qr/README.md`](modules/p5-orders-qr/README.md) | Per-shop cart, multi-item orders, price snapshots, pickup/delivery form, real seller QR, private receipt upload & seller confirmation/fulfilment queue |
+| **P6** | KaCFung | [`modules/p6-seller-reports/README.md`](modules/p6-seller-reports/README.md) | Seller-only confirmed order count, units sold, HKD earnings (merchandise vs delivery snapshots), low-stock/expiring alerts |
+| **P7** | sftang2026-plymouth | [`modules/p7-notifications/README.md`](modules/p7-notifications/README.md) | Buyer Order Confirmation & private Order-Status Tracking page, guest follow-up, email + web push alerts (deduplicated) |
+| **P8** | sftang2026-plymouth | [`modules/p8-ngo-community/README.md`](modules/p8-ngo-community/README.md) | NGO partner provisioning (with owner identity) & slug directory, platform promos, ratings/comments, seller replies, abuse report moderation inbox |
 
 ---
 
@@ -96,3 +96,12 @@ Every teammate (`P1`–`P8`) must prioritize closing the gaps listed in Section 
 
 1. **Pillar 1 — Zero-Friction Shop Owner Launch:** A new shop owner signs in → picks theme, layout, color, and shop copy/story → uploads products (price, stock, photo, tags) → configures pickup, delivery note/fee, and real PayMe/FPS/AlipayHK QR → clicks **Publish** (with readiness validation). All fundamental e-commerce features (browse/filter/sort, product detail, cart, pickup & delivery, QR checkout, receipt queue, sales report) are **already built-in automatically**.
 2. **Pillar 2 — Real External Customer Shopping:** A signed-out external customer in a **separate browser** opens the published `#/shop/<slug>` link → browses/filters/sorts → inspects a product → adds multiple items to a per-shop cart → edits quantities → chooses Free Pickup (`HK$0.00`) or Local Delivery (`+ fee`, contact + address) → creates a real unique order with snapshot prices & stock reservation → sees the seller's real QR & uploads a private receipt → tracks order status → seller sees & confirms the order once → stock and P6 earnings update accurately while NGO Admin & other sellers stay blocked (`403`).
+
+### Rebalanced Team Workload & Contribution Table (4 Members)
+
+| Member | Pieces | Shipped / In-Progress Baseline | New Tasks to Complete 2 Core Pillars | Remaining Load | Total Project Contribution |
+| --- | --- | --- | --- | --- | --- |
+| **Kenson** (`@kin-hui`, Lead) | **P1 & P2** | Host shell, `#/shop/<slug>` router, 3-role auth, 17 skins × 16 frames, AI theme advisor, browse bar & storefront footer, CI/Pages, PR reviews | Shared published-shop/media backend boundary (off `localStorage`/`blob:`), role & ID normalization, clean new-shop baseline, publish readiness gate, real deployed URLs, PR merges | **24%** | **28%** |
+| **Terry** | **P3 & P4** | `feat/p3-catalog-stock` (`catalog.js`, product CRUD, sell-by, promos, stock reserve/release, seller catalog UI) | Merge & reconcile P3 with `main`, full product editing/descriptions/variants, live stock sync, **reusable Product Detail view (with Add-to-Cart hook)**, product-linked search/AI, promo filter & photo search UI | **24%** | **24%** |
+| **KaCFung** (`@KaCFung`) | **P5 & P6** | `feat/p5-orders-qr` (`orders-qr.js`) & `feat/p6-seller-reports` (`seller-reports.js`) + unit tests | Fix 4 P5/P6 integration bugs, multi-item orders, **Per-Shop Cart UI (`Bag`)**, **Pickup & Delivery form**, **Real Seller QR Checkout & Receipt Upload**, **Connected Seller Receipt Queue & Fulfilment**, wire **P6 Sales Report** (merchandise vs delivery) | **28%** | **25%** |
+| **sftang2026-plymouth** | **P7 & P8** | Pending initial branch | **Buyer Order Confirmation & Private Order-Status Tracking page**, **P7 Notifications** (guest follow-up + seller receipt alert, deduplicated), **P8 NGO Partner Provisioning** (auto-bind usable owner account + slug rename/remove directory), then reviews/comments & moderation inbox | **24%** | **23%** |

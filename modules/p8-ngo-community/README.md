@@ -3,7 +3,7 @@
 > **Read [`../../AGENTS.md`](../../AGENTS.md) and [`../../contracts/types-and-events.js`](../../contracts/types-and-events.js) first.**
 
 ## 1. Owner, Scope & Non-Goals
-- **Owner:** Member 4
+- **Owner:** sftang2026-plymouth (Member 4)
 - **Owns:** NGO partner shop provisioning / rename / removal, whole-shop & platform-wide promotions, customer ratings & comments, seller comment replies, and customer/seller **abuse report moderation inbox**.
 - **Non-Goals:** NGO Admin holds **HK$0.00** and **NEVER** accesses private seller receipts, orders, buyer lists, or seller sales/earnings. Never touches `web/*`.
 

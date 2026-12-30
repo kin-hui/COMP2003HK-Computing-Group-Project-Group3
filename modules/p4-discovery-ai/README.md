@@ -3,7 +3,7 @@
 > **Read [`../../AGENTS.md`](../../AGENTS.md) and [`../../contracts/types-and-events.js`](../../contracts/types-and-events.js) first.**
 
 ## 1. Owner, Scope & Non-Goals
-- **Owner:** Member 2
+- **Owner:** Terry (Member 2)
 - **Owns:** Category browsing, product sort/filter (name, type, price, promotion), constrained **AI text shopping chat**, and **visual/photo search** matching catalog items.
 - **Non-Goals:** Read-only over public catalog data. Never modifies products (P3), never reads orders/receipts/buyer profiles (P1/P5/P6), never touches `web/*`.
 
@@ -33,6 +33,7 @@ node shop-studio/check.mjs
 - **Must pass:** Text query and tag filter return only active, published `{ shopId, productId }` results; removed shops never appear in recommendations.
 
 ## 7. Required for End-to-End Workable Site (Core Pillars 1 & 2)
-- **Product-specific navigation:** Clicking a product from Customer AI recommendations, search results, or any storefront card must open that exact product's detail view (with description, stock, variants, quantity picker, and **Add to Cart**), not only jump to the shop root.
+- **Reusable Product Detail view (all 16 frames):** Build one shared product detail modal/view populated from P3 (photo, description, live stock, optional variants, quantity picker, and **`Add to Cart`** button calling P5's `addToCart(shopId, productId, qty)`).
+- **Product-specific navigation:** Clicking a product from Customer AI recommendations, search results, or any storefront card must open that exact product's detail view, not only jump to the shop root.
 - **Promotion & tag filtering:** Extend the shared storefront browse bar (`filterAndSortProducts`) to support filtering by active seller promotions and controlled `TAG_TAXONOMY` tags while keeping PC + mobile (`360px+`, 44px touch targets) clean.
 - **Visual / photo search UI:** Wire a real buyer photo-upload control (`image/*`, max 2 MB, not persisted without consent) that matches against structured `photoTags` and falls back cleanly to keyword/tag search when offline.

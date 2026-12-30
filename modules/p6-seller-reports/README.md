@@ -3,7 +3,7 @@
 > **Read [`../../AGENTS.md`](../../AGENTS.md) and [`../../contracts/types-and-events.js`](../../contracts/types-and-events.js) first.**
 
 ## 1. Owner, Scope & Non-Goals
-- **Owner:** Member 3
+- **Owner:** KaCFung (Member 3)
 - **Owns:** Seller-only sales quantity, confirmed order count, HKD earnings report (calculated strictly from **order-time integer-cent snapshots**), and low-stock / expiring sell-by alerts for the seller's own shop.
 - **Non-Goals:** **NO NGO Admin endpoint.** NGO Admin must NEVER view seller sales, earnings, or buyer lists. Never mutates orders (P5) or stock (P3). Never touches `web/*`.
 

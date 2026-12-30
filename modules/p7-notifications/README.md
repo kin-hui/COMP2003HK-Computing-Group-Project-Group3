@@ -3,7 +3,7 @@
 > **Read [`../../AGENTS.md`](../../AGENTS.md) and [`../../contracts/types-and-events.js`](../../contracts/types-and-events.js) first.**
 
 ## 1. Owner, Scope & Non-Goals
-- **Owner:** Member 4
+- **Owner:** sftang2026-plymouth (Member 4)
 - **Owns:** Email and web-app push notifications for committed order events (order created, receipt uploaded, seller confirmed, ready/out for delivery, disputed) including **guest buyer email follow-up**.
 - **Non-Goals:** Never mutates order status (P5), stock (P3), or earnings (P6). Never sends buyer PII to third-party analytics. Never touches `web/*`.
 
@@ -33,6 +33,7 @@ node shop-studio/check.mjs
 - **Must pass:** Confirming an order emits exactly 1 notification; retrying confirmation emits 0 duplicates.
 
 ## 7. Required for End-to-End Workable Site (Core Pillars 1 & 2)
+- **Buyer Order Confirmation & Private Order-Status Tracking View:** Build the post-checkout confirmation screen and private guest/customer order-status page reading P5 order states (`unpaid → receipt_uploaded → seller_confirmed → ready_or_delivering → completed / disputed / cancelled`) using a private status token/session (never disclosing orders by bare order ref alone).
 - **Connect to real P5 order transitions:** Build `shop-studio/modules/notifications.js` and subscribe to committed P5 transitions (`order_created`, `receipt_uploaded`, `seller_confirmed`, `ready_or_delivering`, `completed`, `disputed`, `cancelled`).
 - **Guest buyer follow-up:** Include the buyer's private order-status link (never exposing receipt image URLs or other buyers' data) in guest email follow-up and on-screen status updates.
 - **Seller alert:** Notify the owning seller when a new payment receipt is uploaded so they know to check their PayMe/FPS/AlipayHK account and confirm.

@@ -3,7 +3,7 @@
 > **Read [`../../AGENTS.md`](../../AGENTS.md) and [`../../contracts/types-and-events.js`](../../contracts/types-and-events.js) first.**
 
 ## 1. Owner, Scope & Non-Goals
-- **Owner:** Member 2
+- **Owner:** Terry (Member 2)
 - **Owns:** Product CRUD (photos, description, integer HKD cents price, category, stock quantity, perishable **sell-by window**, **checkbox taxonomy tags**), and **in-shop seller promotions**.
 - **Non-Goals:** Does NOT own platform-wide NGO promos (P8), checkout/QR confirmation (P5), or seller earnings totals (P6). Never touches `web/*`.
 
