@@ -31,6 +31,13 @@ import { parseCustomerIntent, parseSellerIntent, runHybridAssistant } from "./mo
 import { DEMO_ACCOUNTS, findDemoAccount } from "./modules/auth.js";
 import { createOrdersQrService } from "./modules/orders-qr.js";
 import { getSellerReport } from "./modules/seller-reports.js";
+import {
+  createSharedStoreAdapter,
+  ensureGuestCustomerSession,
+  createOrderTrackingToken,
+  resolveOrderTrackingToken,
+  deleteCustomerAccount,
+} from "./modules/shared-store.js";
 
 /* 1. Core studio helpers */
 assert.deepEqual([...THEMES], ["field", "bloom"]);
@@ -450,4 +457,63 @@ assert.equal(classifyRgbToColorTag(245, 245, 245), "white");
 const visualRes = aiTools.visualSearch(buyer1, { detectedTags: ["blue", "canvas"] });
 assert.equal(visualRes.matches.length >= 1, true);
 
-console.log("shop-studio checks passed (helpers + 17 themes + 16 frames + 2-shop contract + AI capabilities + free AI assistant + phase-1 auth + p5 orders-qr + p6 reports + storefront category/filter/sort + p1/p2/ai readiness)");
+// P1 Shared Published-Shop Boundary, Guest Session, Private Order Tracking & Account Deletion
+const memMap = new Map();
+const memStorage = {
+  getItem: (k) => (memMap.has(k) ? memMap.get(k) : null),
+  setItem: (k, v) => memMap.set(k, String(v)),
+};
+const p1Guest = ensureGuestCustomerSession(memStorage, "test-guest");
+assert.equal(p1Guest.role, "customer");
+assert.match(p1Guest.userId, /^guest-[a-f0-9]{24}$/);
+assert.equal(ensureGuestCustomerSession(memStorage, "test-guest").userId, p1Guest.userId);
+
+const pubStore = createSharedStoreAdapter({ storage: memStorage, storageKey: "test-pub" });
+pubStore.publishShop({ shopId: "s-pub-1", slug: "freshbake", name: "Fresh Bake" });
+assert.equal(pubStore.getPublishedBySlug("freshbake")?.shopId, "s-pub-1");
+assert.equal(pubStore.getPublishedBySlug("unknown"), null);
+pubStore.publishShop({ shopId: "s-pub-1", slug: "freshbake2", name: "Fresh Bake" });
+assert.equal(pubStore.getPublishedBySlug("freshbake"), null);
+assert.equal(pubStore.getPublishedBySlug("freshbake2")?.shopId, "s-pub-1");
+pubStore.removePublished("s-pub-1");
+assert.equal(pubStore.getPublishedBySlug("freshbake2"), null);
+pubStore.close();
+
+const tokMap = new Map();
+const sampleOrders = [
+  {
+    orderId: "NGO-9001",
+    shopId: "shopA",
+    buyerId: "cust-del-1",
+    status: "seller_confirmed",
+    fulfilment: "delivery",
+    contact: "91234567",
+    address: "Wan Chai, HK",
+    merchandiseSubtotalCents: 14800,
+    deliveryFeeCents: 3000,
+    totalCents: 17800,
+    qty: 2,
+    receiptRef: "receipt://r9001",
+  },
+];
+const privTok = createOrderTrackingToken(tokMap, sampleOrders[0]);
+assert.match(privTok, /^otk_[a-f0-9]{32}$/);
+assert.equal(resolveOrderTrackingToken(tokMap, "NGO-9001", sampleOrders), null);
+const resolvedOrder = resolveOrderTrackingToken(tokMap, privTok, sampleOrders);
+assert.equal(resolvedOrder?.orderId, "NGO-9001");
+assert.equal(resolvedOrder?.totalCents, 17800);
+
+const profiles = new Map([["cust-del-1", { name: "Alex", email: "alex@example.com" }]]);
+assert.throws(
+  () => deleteCustomerAccount({ role: "customer", userId: "other-cust" }, "cust-del-1", { profiles, orders: sampleOrders }),
+  (err) => err.code === 403,
+);
+const delRes = deleteCustomerAccount({ role: "customer", userId: "cust-del-1" }, "cust-del-1", { profiles, orders: sampleOrders });
+assert.equal(delRes.profileRemoved, true);
+assert.equal(delRes.anonymizedOrders, 1);
+assert.equal(profiles.has("cust-del-1"), false);
+assert.equal(sampleOrders[0].buyerId, "deleted-customer");
+assert.equal(sampleOrders[0].contact, "");
+assert.equal(sampleOrders[0].totalCents, 17800);
+
+console.log("shop-studio checks passed (helpers + 17 themes + 16 frames + 2-shop contract + AI capabilities + free AI assistant + phase-1 auth + p5 orders-qr + p6 reports + storefront category/filter/sort + p1/p2/ai readiness + shared-store)");

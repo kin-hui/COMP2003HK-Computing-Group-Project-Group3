@@ -8,9 +8,17 @@ import {
   applyFrameChoice,
   undoFrameChoice,
 } from "./modules/frames.js";
-import { ROLES } from "../contracts/types-and-events.js";
+import { ROLES, ORDER_STATUSES } from "../contracts/types-and-events.js";
 import { createAiToolRunner } from "../contracts/ai-capabilities.js";
 import { runHybridAssistant, parseSellerIntent, parseCustomerIntent } from "./modules/ai-assistant.js";
+import { getSellerReport } from "./modules/seller-reports.js";
+import {
+  createSharedStoreAdapter,
+  ensureGuestCustomerSession,
+  createOrderTrackingToken,
+  resolveOrderTrackingToken,
+  deleteCustomerAccount,
+} from "./modules/shared-store.js";
 import {
   DEMO_ACCOUNTS,
   findDemoAccount,
@@ -18,6 +26,17 @@ import {
   loadPersistedStudio,
   clearPersistedStudio,
 } from "./modules/auth.js";
+
+const orderTrackingTokens = new Map();
+const customerProfiles = new Map();
+const sharedStore = createSharedStoreAdapter({
+  apiBase: typeof window !== "undefined" && typeof window.__NEIGHBOUR_API_BASE__ === "string"
+    ? window.__NEIGHBOUR_API_BASE__
+    : "",
+  onSync: () => {
+    if (typeof document !== "undefined") render();
+  },
+});
 
 export const THEMES = new Set(["field", "bloom"]);
 export const BUILTIN_PAGES = ["storefront", "stock", "checkout", "payment"];
@@ -2027,7 +2046,9 @@ function syncHash() {
   if (typeof window === "undefined") return;
   if (state.view === "live-shop" && state.liveSlug) {
     window.history.replaceState(null, "", `#/shop/${state.liveSlug}`);
-  } else if (window.location.hash.startsWith("#/shop/")) {
+  } else if (state.view === "order-status" && state.orderToken) {
+    window.history.replaceState(null, "", `#/order/${encodeURIComponent(state.orderToken)}`);
+  } else if (window.location.hash.startsWith("#/shop/") || window.location.hash.startsWith("#/order/")) {
     window.history.replaceState(null, "", window.location.pathname + window.location.search);
   }
 }
@@ -2055,14 +2076,14 @@ let focusKey = "";
 function render() {
   const vis = getRoleVisibility(state.session);
   if (typeof document !== "undefined" && document.body) {
-    document.body.dataset.viewMode = (!vis.canSeeStudioTools && state.view === "live-shop")
+    document.body.dataset.viewMode = (!vis.canSeeStudioTools && (state.view === "live-shop" || state.view === "order-status"))
       ? "customer-live"
       : "studio";
   }
   paintSessionBar();
   paintNav();
   const main = document.querySelector("#main");
-  const key = `${state.role}|${state.view}|${state.active}|${state.liveSlug}`;
+  const key = `${state.role}|${state.view}|${state.active}|${state.liveSlug}|${state.orderToken || ""}`;
   const isNewRoute = Boolean(focusKey && focusKey !== key);
   const nextNode = viewNode();
   if (isNewRoute && nextNode) nextNode.classList.add("view-enter");
@@ -2086,6 +2107,12 @@ if (typeof window !== "undefined") {
     },
     getContractActor: () => toContractActor(state.session),
     getRoleVisibility: () => getRoleVisibility(state.session),
+    ensureGuestSession: () => ensureGuestCustomerSession(),
+    sharedStore,
+    createOrderTrackingToken: (order) => createOrderTrackingToken(orderTrackingTokens, order),
+    resolveOrderTrackingToken: (token, orders) => resolveOrderTrackingToken(orderTrackingTokens, token, orders),
+    deleteCustomerAccount: (actor, targetUserId, orders = []) =>
+      deleteCustomerAccount(actor, targetUserId, { profiles: customerProfiles, orders }),
   });
 }
 
@@ -2330,7 +2357,69 @@ function onboardingView() {
   ]);
 }
 
+function collectAllOrdersForTracking() {
+  const all = [];
+  for (const s of Object.values(state.shops)) {
+    if (Array.isArray(s.orders)) {
+      for (const o of s.orders) all.push(o);
+    }
+  }
+  return all;
+}
+
+function orderStatusView() {
+  const tracked = resolveOrderTrackingToken(orderTrackingTokens, state.orderToken || "", collectAllOrdersForTracking());
+  if (!tracked) {
+    return h("section", { class: "page-shell", "aria-label": "Order tracking" }, [
+      h("div", { class: "card stack", style: "max-inline-size:36rem;margin-inline:auto;padding:var(--space-lg);" }, [
+        h("h1", { tabindex: "-1" }, ["Order tracking link not found"]),
+        h("p", { class: "muted" }, [
+          "This private order link is invalid, expired, or uses a bare order reference. For buyer privacy, orders can only be tracked with your private checkout link.",
+        ]),
+        h("div", { class: "row" }, [
+          h("a", { class: "btn primary", href: "#/shop/clothysell" }, ["Browse a shop"]),
+        ]),
+      ]),
+    ]);
+  }
+
+  const steps = [
+    { key: ORDER_STATUSES.UNPAID, label: "Order placed" },
+    { key: ORDER_STATUSES.RECEIPT_UPLOADED, label: "Receipt uploaded" },
+    { key: ORDER_STATUSES.SELLER_CONFIRMED, label: "Seller confirmed" },
+    { key: ORDER_STATUSES.READY_OR_DELIVERING, label: tracked.fulfilment === "delivery" ? "Out for delivery" : "Ready for pickup" },
+    { key: ORDER_STATUSES.COMPLETED, label: "Completed" },
+  ];
+  const currentIdx = steps.findIndex((st) => st.key === tracked.status);
+  const shop = state.shops[tracked.shopId];
+
+  return h("section", { class: "page-shell", "aria-label": "Private order status" }, [
+    h("div", { class: "card stack", style: "max-inline-size:40rem;margin-inline:auto;padding:var(--space-lg);" }, [
+      h("div", { class: "row", style: "justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:var(--space-xs);" }, [
+        h("h1", { tabindex: "-1" }, [`Order ${tracked.orderId}`]),
+        h("span", { class: "pill-tag" }, [tracked.status.replace(/_/g, " ")]),
+      ]),
+      h("p", { class: "muted" }, [
+        `${shop ? shop.name : "Neighbourhood shop"} · ${tracked.itemCount} item${tracked.itemCount === 1 ? "" : "s"} · ${tracked.fulfilment === "delivery" ? "Seller delivery" : "Free neighbourhood pickup"} · Total ${formatHkd(tracked.totalCents)}`,
+      ]),
+      h("ol", { class: "readiness-list", "aria-label": "Order progress" }, steps.map((st, idx) => {
+        const done = currentIdx >= idx;
+        return h("li", { class: done ? "readiness-item is-ready" : "readiness-item" }, [
+          h("span", { "aria-hidden": "true" }, [done ? "✓" : "○"]),
+          h("span", {}, [st.label]),
+        ]);
+      })),
+      shop?.slug
+        ? h("div", { class: "row" }, [
+            h("a", { class: "btn", href: `#/shop/${shop.slug}` }, [`Back to ${shop.name}`]),
+          ])
+        : null,
+    ]),
+  ]);
+}
+
 function viewNode() {
+  if (state.view === "order-status") return orderStatusView();
   if (state.view === "live-shop") return liveShopView();
   if (!state.session) return loginView();
   if (state.role === "ngo") return ngoView();
@@ -3447,6 +3536,10 @@ function bind() {
       state.liveSlug = decodeURIComponent(window.location.hash.slice("#/shop/".length)).trim();
       state.view = "live-shop";
       render();
+    } else if (window.location.hash.startsWith("#/order/")) {
+      state.orderToken = decodeURIComponent(window.location.hash.slice("#/order/".length)).trim();
+      state.view = "order-status";
+      render();
     }
   });
 }
@@ -3468,16 +3561,35 @@ function buildStudioAiRunner() {
       };
     },
     getSellerReport: (actor, shopId) => {
-      if (actor?.role !== ROLES.SELLER || actor?.shopId !== shopId) {
-        throw Object.assign(new Error("Forbidden"), { code: 403 });
-      }
       const s = state.shops[shopId];
-      const sales = s?.sales || [];
-      return {
-        confirmedOrders: sales.length,
-        unitsSold: sales.reduce((sum, row) => sum + (row.qty || 0), 0),
-        earningsCents: sumCents(sales),
-      };
+      const normalizedOrders = Array.isArray(s?.orders) && s.orders.length > 0
+        ? s.orders.map((o) => ({ ...o, shopId }))
+        : (s?.sales || []).map((row, idx) => ({
+            orderId: row.orderId || row.ref || `LEGACY-${shopId}-${idx + 1}`,
+            shopId,
+            status: ORDER_STATUSES.SELLER_CONFIRMED,
+            qty: Number.isSafeInteger(row.qty) ? row.qty : 1,
+            unitCentsSnapshot: Number.isSafeInteger(row.unitCentsSnapshot)
+              ? row.unitCentsSnapshot
+              : Number.isSafeInteger(row.cents)
+                ? row.cents
+                : 0,
+            merchandiseSubtotalCents: Number.isSafeInteger(row.merchandiseSubtotalCents)
+              ? row.merchandiseSubtotalCents
+              : Number.isSafeInteger(row.cents)
+                ? row.cents
+                : 0,
+            deliveryFeeCents: Number.isSafeInteger(row.deliveryFeeCents) ? row.deliveryFeeCents : 0,
+          }));
+      const normalizedProducts = (s?.products || []).map((p) => ({
+        ...p,
+        shopId,
+        productId: p.productId || p.id,
+      }));
+      return getSellerReport(actor, shopId, {
+        orders: normalizedOrders,
+        products: normalizedProducts,
+      });
     },
   });
 }
@@ -4524,6 +4636,7 @@ function onAction(event) {
     shop.status = "published";
     shop.lastSaved = "Published live";
     shop.published = snapshotPublished(shop);
+    sharedStore.publishShop({ ...shop.published, shopId: shop.id, slug: shop.slug });
     if (!persistState()) {
       say(state.storageWarning);
       render();
@@ -4925,6 +5038,9 @@ if (typeof document !== "undefined") {
     state.previewShop = null;
     state.liveSlug = decodeURIComponent(window.location.hash.slice("#/shop/".length)).trim();
     state.view = "live-shop";
+  } else if (window.location.hash.startsWith("#/order/")) {
+    state.orderToken = decodeURIComponent(window.location.hash.slice("#/order/".length)).trim();
+    state.view = "order-status";
   }
   setFont("md");
   bind();
