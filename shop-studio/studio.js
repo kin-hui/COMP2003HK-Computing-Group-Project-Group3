@@ -698,10 +698,18 @@ const THEME_LIST = [
   { id: "bloom", name: "Gallery Bento Grid (Product-Facing)" },
 ];
 
+function demoSellerQrDataUrl(label) {
+  const safe = String(label || "Seller QR").replace(/[<>&"]/g, "").slice(0, 28);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" width="180" height="180" role="img" aria-label="${safe}"><rect width="180" height="180" rx="14" fill="#ffffff"/><rect x="14" y="14" width="44" height="44" rx="6" fill="none" stroke="#111318" stroke-width="8"/><rect x="26" y="26" width="20" height="20" rx="2" fill="#111318"/><rect x="122" y="14" width="44" height="44" rx="6" fill="none" stroke="#111318" stroke-width="8"/><rect x="134" y="26" width="20" height="20" rx="2" fill="#111318"/><rect x="14" y="122" width="44" height="44" rx="6" fill="none" stroke="#111318" stroke-width="8"/><rect x="26" y="134" width="20" height="20" rx="2" fill="#111318"/><path d="M74 22h12v12H74zm24 0h12v24H98zM74 46h12v24H74zm0 36h24v12H74zm36-12h12v24h-12zm24 12h24v12h-24zm-60 24h12v12H74zm24 0h24v12H98zm36 12h24v12h-24zm-60 24h24v12H74zm36 0h12v24h-12zm24 12h24v12h-24zM22 74h24v12H22zm12 24h24v12H34z" fill="#111318"/><rect x="66" y="72" width="48" height="24" rx="6" fill="#111318"/><text x="90" y="88" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10" font-weight="700" fill="#ffffff">0% FEE</text></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
 function createDefaultShops() {
   const s1 = shopSeedFromNiche("seller1", "clothing", "field", "rail-shelf", "published");
   s1.onboarded = true;
   s1.ownerEmail = "owner1@clothyoak.hk";
+  s1.design.qrPhotoUrl = demoSellerQrDataUrl("Clothy & Oak PayMe / FPS");
+  s1.published = snapshotPublished(s1);
 
   const s2 = shopSeedFromNiche("seller2", "water", "bloom", "split-left", "draft", { includeDemoActivity: false });
   s2.onboarded = false;
@@ -713,7 +721,8 @@ function createDefaultShops() {
 
   const demoCraft = shopSeedFromNiche("demo-craft", "handmade", "bloom", "story-sidebar", "published");
   demoCraft.onboarded = true;
-  demoCraft.ownerEmail = "demo@mudandcharm.hk";
+  demoCraft.ownerEmail = "owner-mud@mudandcharm.hk";
+  demoCraft.design.qrPhotoUrl = demoSellerQrDataUrl("Mud & Charm PayMe / FPS");
   demoCraft.sales = [
     { ref: "NGO-2011", product: "Hand-Carved Peachwood Lucky Amulet & Brass Bell", qty: 2, cents: 16800, method: "PayMe", status: "seller_confirmed" },
     { ref: "NGO-2012", product: "Pressed Fern Botanical Resin Drop Earrings", qty: 1, cents: 14500, method: "FPS", status: "seller_confirmed" },
@@ -933,8 +942,20 @@ function buildSalesCounts(shop) {
 }
 
 function snapshotPublished(shop) {
+  const counts = buildSalesCounts(shop);
+  // Privacy: publish anonymized popularity order only (never raw seller sales counts)
+  const popularProductIds = [...(shop.products || [])]
+    .map((p) => {
+      const score = (counts[`id:${p.id}`] || 0) + (counts[`name:${String(p.name || "").trim().toLowerCase()}`] || 0);
+      return { id: p.id, score };
+    })
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map((entry) => entry.id);
+
   return {
     id: shop.id,
+    shopId: shop.id,
     niche: shop.niche,
     skin: shop.design.skin || shop.skin || "muji",
     name: shop.name,
@@ -942,7 +963,7 @@ function snapshotPublished(shop) {
     status: "published",
     preset: shop.preset,
     photoUrl: shop.photoUrl,
-    salesCounts: buildSalesCounts(shop),
+    popularProductIds,
     design: { ...shop.design, seenFrames: [...(shop.design.seenFrames || [])], paymentMethods: [...(shop.design.paymentMethods || [])] },
     products: shop.products.map((p) => ({ ...p })),
   };
@@ -1699,12 +1720,12 @@ function tplPaymentBody(shop) {
   const hasCustomQr = Boolean(shop.design.qrPhotoUrl);
   return h("div", { class: "tpl-body tpl-inner-page" }, [
     h("div", { class: "inner-head" }, [
-      h("p", { class: "tpl-kicker" }, ["Built-in Page 04 · Zero-Fee Direct Settlement"]),
+      h("p", { class: "tpl-kicker" }, ["Direct Settlement · HK$0.00 Platform Fee"]),
       h("h3", { class: "inner-title" }, ["Pay Seller Directly via QR"]),
       h("p", { class: "note" }, [
         hasCustomQr
-          ? "2003 NGO never holds funds. Scan the shop owner's QR code, write your order code, and upload your receipt."
-          : "Sample preview only — this shop owner has not uploaded their live payment QR in Payment & Publish yet.",
+          ? "2003 NGO never holds funds. Scan the shop owner's QR code, include your order ref, and upload your receipt."
+          : "This shop accepts direct PayMe / Personal FPS / AlipayHK settlement at pickup or confirmation.",
       ]),
     ]),
     h("div", { class: "qr-grid" }, [
@@ -1717,7 +1738,7 @@ function tplPaymentBody(shop) {
         : methods.map((method) => h("div", { class: "inner-card qr-card" }, [
             qrGraphic(`${shop.design.title || shop.name} · ${method}`),
             h("p", { class: "slot-meta" }, [
-              "Sample preview QR · Upload your own in Payment & Publish.",
+              `Direct ${method} · HK$0.00 platform fee`,
             ]),
           ]))),
       h("div", { class: "inner-card receipt-card" }, [
@@ -1734,10 +1755,15 @@ function tplPaymentBody(shop) {
 
 export function filterAndSortProducts(
   products = [],
-  { category = "", query = "", inStockOnly = false, sort = "featured", sales = [], salesCounts = null } = {},
+  { category = "", query = "", inStockOnly = false, sort = "featured", sales = [], salesCounts = null, popularProductIds = [] } = {},
 ) {
   const soldById = new Map();
   const soldByName = new Map();
+  if (Array.isArray(popularProductIds) && popularProductIds.length) {
+    popularProductIds.forEach((pid, idx) => {
+      soldById.set(pid, popularProductIds.length - idx);
+    });
+  }
   if (salesCounts && typeof salesCounts === "object") {
     for (const [k, v] of Object.entries(salesCounts)) {
       if (k.startsWith("id:")) soldById.set(k.slice(3), Number(v || 0));
@@ -1892,6 +1918,7 @@ function storefront(shop, tab = "storefront", interactive = false) {
           sort: state.shopSort,
           sales: shop.sales || [],
           salesCounts: shop.salesCounts || null,
+          popularProductIds: shop.popularProductIds || [],
         });
     browseBar = storefrontBrowseBar(shop, filteredProducts.length, allProducts.length);
     if (filteredProducts.length) {
@@ -2125,10 +2152,12 @@ function render() {
       : "studio";
   }
   paintSessionBar();
+  paintDemoSwitcher();
   paintNav();
   const main = document.querySelector("#main");
   const key = `${state.role}|${state.view}|${state.active}|${state.liveSlug}|${state.orderToken || ""}`;
   const isNewRoute = Boolean(focusKey && focusKey !== key);
+  if (isNewRoute) stopReadAloud();
   const nextNode = viewNode();
   if (isNewRoute && nextNode) nextNode.classList.add("view-enter");
   main.replaceChildren(nextNode);
@@ -2315,6 +2344,33 @@ function paintSessionBar() {
     h("button", { class: "chip", "data-action": "sign-out" }, ["Sign out"]),
   ].filter(Boolean);
   bar.replaceChildren(...nodes);
+}
+
+function paintDemoSwitcher() {
+  const label = document.querySelector("#demo-switcher-label");
+  if (!label) return;
+  const actor = toContractActor(state.session);
+  let activeMode = "guest";
+  let badge = "View: Customer";
+  if (state.session) {
+    if (actor.role === ROLES.CUSTOMER) {
+      activeMode = "customer";
+      badge = "View: Customer";
+    } else if (actor.role === ROLES.NGO_ADMIN) {
+      activeMode = "ngo";
+      badge = "View: NGO Admin";
+    } else if (actor.role === ROLES.SELLER && actor.shopId === "demo-craft") {
+      activeMode = "owner-mud";
+      badge = "View: Mud & Charm";
+    } else if (actor.role === ROLES.SELLER) {
+      activeMode = "owner-clothy";
+      badge = "View: Shop Owner";
+    }
+  }
+  label.textContent = `${badge} ▾`;
+  document.querySelectorAll('[data-action="demo-switch"]').forEach((btn) => {
+    btn.setAttribute("aria-current", btn.dataset.demoMode === activeMode ? "true" : "false");
+  });
 }
 
 function paintNav() {
@@ -3465,12 +3521,14 @@ function liveShopView() {
   const publishedShops = Object.values(state.shops).filter((s) => s.published).map((s) => s.published);
   const requestedSlug = state.liveSlug || current().published?.slug || "";
   const shop = state.previewShop || findPublishedBySlug(requestedSlug);
+  const actor = toContractActor(state.session);
+  const vis = getRoleVisibility(state.session);
 
   if (!shop) {
     return h("div", { class: "live-subpage-shell" }, [
       h("div", { class: "not-found-card" }, [
         h("span", { class: "frame-badge" }, ["404 · Shop Not Found"]),
-        h("h1", { tabindex: "-1" }, [`We couldn't find mainsite.com/${requestedSlug || "unknown"}`]),
+        h("h1", { tabindex: "-1" }, [`We couldn't find /${requestedSlug || "unknown"}`]),
         h("p", { class: "note" }, ["This neighbourhood shop may be unpublished, renamed, or removed by 2003 NGO."]),
         h("div", { class: "actions" }, [
           ...publishedShops.map((item) => h("button", {
@@ -3478,18 +3536,30 @@ function liveShopView() {
             "data-action": "switch-live",
             "data-slug": item.slug,
           }, [`/${item.slug}`])),
-          h("button", { class: "primary", "data-go": "home" }, ["← Back to Studio"]),
+          vis.canSeeStudioTools
+            ? h("button", { class: "primary", "data-go": state.role === "ngo" ? "shops" : "home" }, ["← Back to Studio"])
+            : null,
         ]),
       ]),
     ]);
   }
 
-  const isStudioUser = Boolean(state.session);
+  const targetShopId = shop.shopId || shop.id;
+  const isOwningSeller = actor.role === ROLES.SELLER && Boolean(actor.shopId) && actor.shopId === targetShopId;
+  const isNgoAdmin = actor.role === ROLES.NGO_ADMIN;
+  const showStaffBanner = isOwningSeller || isNgoAdmin;
+
   return h("div", { class: "live-subpage-shell" }, [
-    isStudioUser
+    showStaffBanner
       ? h("div", { class: "subpage-banner" }, [
           h("div", { class: "subpage-route" }, [
-            h("span", { class: "route-pill" }, [state.previewShop ? "Theme Sample Preview (Draft untouched)" : "Owner Preview · Live Storefront"]),
+            h("span", { class: "route-pill" }, [
+              state.previewShop
+                ? "Theme Sample Preview (Draft untouched)"
+                : isOwningSeller
+                  ? "Owner Preview · Live Storefront"
+                  : "NGO Directory Preview (Read-only)",
+            ]),
             h("code", { class: "route-code" }, [publicShopUrl(shop.slug)]),
           ]),
           h("div", { class: "actions" }, [
@@ -3505,23 +3575,31 @@ function liveShopView() {
                   "data-slug": shop.slug,
                 }, [state.copiedUrl ? "Customer link copied ✓" : "Copy customer link"])
               : null,
+            isOwningSeller && !state.previewShop
+              ? h("button", {
+                  class: "primary",
+                  "data-go": "design",
+                }, ["Customize this shop →"])
+              : null,
             h("button", {
               class: "chip",
               "data-action": "open-ai-customer",
             }, ["Ask AI about items ↗"]),
-            h("button", { "data-go": state.role === "ngo" ? "shops" : "home" }, ["← Back to Studio"]),
+            h("button", { "data-go": isNgoAdmin ? "shops" : "home" }, [isNgoAdmin ? "← Partner Directory" : "← Back to Studio"]),
           ]),
         ])
       : null,
     h("div", { class: "live-store-wrap" }, [
       storefront(shop, state.tplTab, true),
     ]),
-    !isStudioUser
+    !showStaffBanner
       ? h("div", { class: "customer-shop-bar" }, [
           h("span", { class: "slot-meta" }, [`${shop.design.title || shop.name} · Hosted free by 2003 NGO (HK$0 platform fee)`]),
           h("div", { class: "actions" }, [
             h("button", { class: "chip", "data-action": "open-ai-customer" }, ["Ask AI about items ↗"]),
-            h("button", { class: "chip", "data-action": "go-login" }, ["Shop Owner? Sign in"]),
+            !state.session
+              ? h("button", { class: "chip", "data-action": "go-login" }, ["Shop Owner? Sign in"])
+              : null,
           ]),
         ])
       : null,
@@ -3635,14 +3713,21 @@ function bind() {
   }
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      if (state.aiOpen) {
-        state.aiOpen = false;
-        render();
+      const demoMenu = document.querySelector("#demo-switcher");
+      if (demoMenu && demoMenu.open) {
+        demoMenu.open = false;
+        demoMenu.querySelector("summary")?.focus();
+        return;
       }
       const a11yMenu = document.querySelector("#a11y-menu");
       if (a11yMenu && a11yMenu.open) {
         a11yMenu.open = false;
         a11yMenu.querySelector("summary")?.focus();
+        return;
+      }
+      if (state.aiOpen) {
+        state.aiOpen = false;
+        render();
       }
     }
   });
@@ -3650,6 +3735,10 @@ function bind() {
     const a11yMenu = document.querySelector("#a11y-menu");
     if (a11yMenu && a11yMenu.open && !a11yMenu.contains(e.target)) {
       a11yMenu.open = false;
+    }
+    const demoMenu = document.querySelector("#demo-switcher");
+    if (demoMenu && demoMenu.open && !demoMenu.contains(e.target)) {
+      demoMenu.open = false;
     }
   });
   for (const sz of ["sm", "md", "lg", "xl"]) {
@@ -4676,7 +4765,8 @@ function onAction(event) {
     const track = stage && stage.querySelector(".rail-track");
     if (track) {
       const dir = Number(button.dataset.dir || "1");
-      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        || document.documentElement.classList.contains("a11y-reduced-motion");
       track.scrollBy({ left: dir * 280, behavior: reduced ? "auto" : "smooth" });
     }
     return;
@@ -4917,7 +5007,71 @@ function onAction(event) {
     return;
   }
 
+  if (action === "demo-switch") {
+    const mode = button.dataset.demoMode || "guest";
+    const demoMenu = document.querySelector("#demo-switcher");
+    if (demoMenu) demoMenu.open = false;
+    const prodDlg = document.querySelector("#product-dialog");
+    if (prodDlg && prodDlg.open) prodDlg.close();
+    closeInspect();
+    stopReadAloud();
+    state.aiOpen = false;
+    state.aiMessages = [];
+    state.previewShop = null;
+    const staySlug = state.liveSlug || current()?.published?.slug || "clothysell";
+
+    if (mode === "guest") {
+      state.session = null;
+      state.role = "guest";
+      state.aiMode = "customer";
+      state.liveSlug = staySlug;
+      state.view = "live-shop";
+      syncHash();
+      say("Switched to external Customer (Guest) view.");
+      render();
+      return;
+    }
+    if (mode === "customer") {
+      const acc = findDemoAccount("buyer@neighbour.hk");
+      if (acc) applyAccountSession(acc, { keepView: true });
+      state.aiMode = "customer";
+      state.liveSlug = staySlug;
+      state.view = "live-shop";
+      syncHash();
+      say("Switched to signed-in Customer view (Alex Wong).");
+      render();
+      return;
+    }
+    if (mode === "owner-clothy" || mode === "owner-mud") {
+      const email = mode === "owner-mud" ? "owner-mud@mudandcharm.hk" : "owner1@clothyoak.hk";
+      const acc = findDemoAccount(email);
+      if (acc) {
+        applyAccountSession(acc, { keepView: false });
+        const owned = state.shops[acc.shopId];
+        state.liveSlug = owned?.slug || staySlug;
+        state.view = "live-shop";
+        syncHash();
+        say(`Switched to Shop Owner view for ${owned?.name || "shop"}. Click "Customize this shop →" to edit theme, layout, or products.`);
+        render();
+      }
+      return;
+    }
+    if (mode === "ngo") {
+      const acc = findDemoAccount("admin@2003ngo.hk");
+      if (acc) {
+        applyAccountSession(acc, { keepView: false });
+        state.aiMode = "customer";
+        syncHash();
+        say("Switched to 2003 NGO Admin console (private seller orders/sales blocked).");
+        render();
+      }
+      return;
+    }
+  }
+
   if (action === "switch-live") {
+    const demoMenu = document.querySelector("#demo-switcher");
+    if (demoMenu) demoMenu.open = false;
     state.previewShop = null;
     state.aiOpen = false;
     state.tplTab = "storefront";

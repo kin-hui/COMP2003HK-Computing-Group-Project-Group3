@@ -201,8 +201,8 @@
 /* True root font scaling for low-vision accessibility (scales all rem typography & controls cleanly) */
 html[data-font="sm"] { font-size: 90%; --text: 0.94rem; --heading: 1.65rem; }
 html[data-font="md"] { font-size: 100%; }
-html[data-font="lg"] { font-size: 118%; --text: 1.08rem; --heading: 2rem; }
-html[data-font="xl"] { font-size: 136%; --text: 1.12rem; --heading: 2.1rem; }
+html[data-font="lg"] { font-size: 120%; --text: 1.08rem; --heading: 2rem; }
+html[data-font="xl"] { font-size: 140%; --text: 1.12rem; --heading: 2.1rem; }
 
 /* WCAG 1.4.12 Readable Text Spacing preset for low vision / cataracts / dyslexia */
 html.a11y-spacing body {
@@ -257,7 +257,11 @@ html.contrast {
   --danger: var(--black);
   --shadow: none;
   --shadow-soft: none;
+  --shadow-dock: none;
   --shadow-window: none;
+  --shadow-compact: none;
+  --shadow-dialog: none;
+  --lift: none;
   --hairline-2026: var(--black);
 }
 /* Force WCAG AAA >=7:1 contrast INSIDE all 17 storefront theme skins too */
@@ -284,7 +288,8 @@ html.contrast textarea,
 html.contrast .card,
 html.contrast .savor-card,
 html.contrast .rail-item,
-html.contrast .a11y-pop {
+html.contrast .a11y-pop,
+html.contrast .demo-pop {
   border: 2px solid var(--black) !important;
 }
 html.contrast a {
@@ -295,13 +300,6 @@ html.contrast a {
 html.contrast :focus-visible {
   outline: 3px solid var(--black) !important;
   outline-offset: 3px !important;
-}
-  --shadow-soft: none;
-  --shadow-dock: none;
-  --shadow-window: none;
-  --shadow-compact: none;
-  --shadow-dialog: none;
-  --lift: none;
 }
 
 html, body { overflow-x: clip; }
@@ -505,6 +503,9 @@ button.live-shop-pill.is-current {
   inset-block-start: calc(100% + var(--space-xs));
   z-index: var(--z-dropdown, 100);
   inline-size: min(18.5rem, calc(100vw - 2 * var(--space-sm)));
+  max-block-size: min(78dvh, 32rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--space-sm);
   border-radius: var(--radius);
   border: 1px solid var(--hairline-2026);
@@ -512,6 +513,74 @@ button.live-shop-pill.is-current {
   box-shadow: var(--shadow-window);
   display: grid;
   gap: var(--space-xs);
+}
+
+/* Presenter Demo Identity Switcher (top-right, NGO live demo) */
+.demo-switcher { position: relative; }
+.demo-switcher summary {
+  list-style: none;
+  min-block-size: 2.75rem;
+  padding-inline: var(--space-sm);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background: var(--subtle);
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.demo-switcher summary::-webkit-details-marker { display: none; }
+.demo-pop {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: calc(100% + var(--space-xs));
+  z-index: var(--z-dropdown, 100);
+  inline-size: min(19.5rem, calc(100vw - 2 * var(--space-sm)));
+  max-block-size: min(78dvh, 34rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-sm);
+  border-radius: var(--radius);
+  border: 1px solid var(--hairline-2026);
+  background: var(--surface);
+  box-shadow: var(--shadow-window);
+  display: grid;
+  gap: var(--space-2xs);
+}
+.demo-role-btn {
+  min-block-size: 2.75rem;
+  inline-size: 100%;
+  display: grid;
+  justify-items: start;
+  gap: 1px;
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-inner);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+}
+.demo-role-btn strong { font-size: var(--text-xs); }
+.demo-role-btn span { font-size: 0.72rem; color: var(--muted); }
+.demo-role-btn[aria-current="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+.demo-role-btn[aria-current="true"] span { color: var(--accent-ink); opacity: 0.85; }
+.demo-shop-links {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2xs);
+}
+.demo-shop-links button {
+  min-block-size: 2.5rem;
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
 .a11y-label {
   margin: 0;

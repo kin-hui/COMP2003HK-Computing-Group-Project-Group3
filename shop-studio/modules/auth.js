@@ -52,10 +52,24 @@ export const DEMO_ACCOUNTS = Object.freeze([
   },
 ]);
 
+/** Additional presenter-only demo identities (e.g. Mud & Charm Craft owner for live NGO demo) */
+export const PRESENTER_DEMO_ACCOUNTS = Object.freeze([
+  {
+    id: "acc-owner-mud",
+    email: "owner-mud@mudandcharm.hk",
+    role: "owner",
+    shopId: "demo-craft",
+    displayName: "Siu Ling (Mud & Charm)",
+    badge: "Shop Owner · Mud & Charm Craft",
+    summary: "Manages Mud & Charm Craft (/mudandcharm) — customize layout, theme, story, products & direct QR.",
+  },
+]);
+
 export function findDemoAccount(emailOrId) {
   const needle = String(emailOrId || "").trim().toLowerCase();
   if (!needle) return null;
-  return DEMO_ACCOUNTS.find(
+  const all = [...DEMO_ACCOUNTS, ...PRESENTER_DEMO_ACCOUNTS];
+  return all.find(
     (a) => a.id.toLowerCase() === needle || a.email.toLowerCase() === needle,
   ) || null;
 }

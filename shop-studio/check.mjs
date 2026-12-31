@@ -534,4 +534,14 @@ assert.equal(toContractActor(demoCustomer).role, "customer");
 assert.equal(getRoleVisibility(demoCustomer).canSeeStudioNav, false);
 assert.equal(getRoleVisibility(demoCustomer).canSeeSellerCopilot, false);
 
+// Verify Mud & Charm Craft presenter owner account is strictly bound to demo-craft
+const mudOwner = findDemoAccount("owner-mud@mudandcharm.hk");
+assert.ok(mudOwner);
+assert.equal(toContractActor(mudOwner).role, "seller");
+assert.equal(toContractActor(mudOwner).shopId, "demo-craft");
+assert.deepEqual(
+  filterAndSortProducts(sampleProducts, { sort: "hot", popularProductIds: ["p4", "p2"] }).map((p) => p.id)[0],
+  "p4",
+);
+
 console.log("shop-studio checks passed (helpers + 17 themes + 16 frames + 2-shop contract + AI capabilities + free AI assistant + phase-1 auth + p5 orders-qr + p6 reports + storefront category/filter/sort + p1/p2/ai readiness + shared-store)");
