@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="studio.css?v=51" />
+    <link rel="stylesheet" href="studio.css?v=52" />
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
@@ -22,15 +22,34 @@
       <div class="tools">
         <button type="button" id="ai-open" class="ai-trigger-btn" aria-expanded="false" aria-controls="ai-drawer">AI Helper</button>
         <div id="session-bar" class="session-bar"></div>
-        <details class="a11y-menu">
-          <summary aria-label="Text size and contrast options">Aa</summary>
-          <div class="a11y-pop">
-            <div class="seg" role="group" aria-label="Text size">
-              <button type="button" id="font-sm" aria-pressed="false">A-</button>
-              <button type="button" id="font-md" aria-pressed="true">A</button>
-              <button type="button" id="font-lg" aria-pressed="false">A+</button>
+        <details class="a11y-menu" id="a11y-menu">
+          <summary aria-label="Display and eyesight accessibility options">Aa</summary>
+          <div class="a11y-pop" role="region" aria-label="Eyesight and accessibility controls">
+            <p class="a11y-label" id="a11y-font-label">Text size</p>
+            <div class="seg" role="group" aria-labelledby="a11y-font-label">
+              <button type="button" id="font-sm" aria-pressed="false" title="Smaller text (90%)">A-</button>
+              <button type="button" id="font-md" aria-pressed="true" title="Default text (100%)">A</button>
+              <button type="button" id="font-lg" aria-pressed="false" title="Large text (120%)">A+</button>
+              <button type="button" id="font-xl" aria-pressed="false" title="Extra large text (140%)">A++</button>
             </div>
-            <button type="button" id="contrast" aria-pressed="false">High contrast</button>
+            <button type="button" id="contrast" class="a11y-toggle" aria-pressed="false">
+              <span>High contrast</span>
+              <span class="a11y-state" aria-hidden="true">Off</span>
+            </button>
+            <button type="button" id="a11y-spacing" class="a11y-toggle" aria-pressed="false">
+              <span>Readable spacing</span>
+              <span class="a11y-state" aria-hidden="true">Off</span>
+            </button>
+            <button type="button" id="a11y-motion" class="a11y-toggle" aria-pressed="false">
+              <span>Reduce motion</span>
+              <span class="a11y-state" aria-hidden="true">Off</span>
+            </button>
+            <button type="button" id="a11y-read" class="a11y-toggle" aria-pressed="false">
+              <span>Read page aloud</span>
+              <span class="a11y-state" aria-hidden="true">Play</span>
+            </button>
+            <button type="button" id="a11y-reset" class="a11y-reset-btn">Reset display settings</button>
+            <hr class="a11y-sep" data-studio-only="true" />
             <button type="button" id="reset-demo" data-studio-only="true">Reset demo data</button>
             <a class="a11y-link" href="../web/index.html" data-studio-only="true">Earlier mall demo ↗</a>
           </div>
@@ -51,6 +70,6 @@
     <noscript>
       <p>Turn on JavaScript to use the sample studio. Nothing is saved either way.</p>
     </noscript>
-    <script type="module" src="studio.js?v=51"></script>
+    <script type="module" src="studio.js?v=52"></script>
   </body>
 </html>

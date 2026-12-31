@@ -2307,13 +2307,14 @@ function paintSessionBar() {
     return;
   }
   const actor = toContractActor(state.session);
-  bar.replaceChildren(
+  const nodes = [
     h("span", { class: "session-pill" }, [state.session.displayName]),
     actor.role === ROLES.CUSTOMER
       ? h("button", { class: "chip", "data-action": "open-account" }, ["My Account"])
       : null,
     h("button", { class: "chip", "data-action": "sign-out" }, ["Sign out"]),
-  );
+  ].filter(Boolean);
+  bar.replaceChildren(...nodes);
 }
 
 function paintNav() {
@@ -3633,17 +3634,62 @@ function bind() {
     });
   }
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && state.aiOpen) {
-      state.aiOpen = false;
-      render();
+    if (e.key === "Escape") {
+      if (state.aiOpen) {
+        state.aiOpen = false;
+        render();
+      }
+      const a11yMenu = document.querySelector("#a11y-menu");
+      if (a11yMenu && a11yMenu.open) {
+        a11yMenu.open = false;
+        a11yMenu.querySelector("summary")?.focus();
+      }
     }
   });
-  document.querySelector("#font-sm").addEventListener("click", () => setFont("sm"));
-  document.querySelector("#font-md").addEventListener("click", () => setFont("md"));
-  document.querySelector("#font-lg").addEventListener("click", () => setFont("lg"));
-  document.querySelector("#contrast").addEventListener("click", () => {
+  document.addEventListener("click", (e) => {
+    const a11yMenu = document.querySelector("#a11y-menu");
+    if (a11yMenu && a11yMenu.open && !a11yMenu.contains(e.target)) {
+      a11yMenu.open = false;
+    }
+  });
+  for (const sz of ["sm", "md", "lg", "xl"]) {
+    document.querySelector(`#font-${sz}`)?.addEventListener("click", () => {
+      setFont(sz);
+      saveA11yPrefs();
+      say(`Text size set to ${sz === "sm" ? "90%" : sz === "md" ? "100%" : sz === "lg" ? "120%" : "140%"}.`);
+    });
+  }
+  document.querySelector("#contrast")?.addEventListener("click", () => {
     const on = document.documentElement.classList.toggle("contrast");
-    document.querySelector("#contrast").setAttribute("aria-pressed", String(on));
+    syncA11yToggle("#contrast", on);
+    saveA11yPrefs();
+    say(on ? "High contrast mode on." : "High contrast mode off.");
+  });
+  document.querySelector("#a11y-spacing")?.addEventListener("click", () => {
+    const on = document.documentElement.classList.toggle("a11y-spacing");
+    syncA11yToggle("#a11y-spacing", on);
+    saveA11yPrefs();
+    say(on ? "Readable text spacing on." : "Readable text spacing off.");
+  });
+  document.querySelector("#a11y-motion")?.addEventListener("click", () => {
+    const on = document.documentElement.classList.toggle("a11y-reduced-motion");
+    syncA11yToggle("#a11y-motion", on);
+    saveA11yPrefs();
+    say(on ? "Reduced motion on." : "Reduced motion off.");
+  });
+  const readBtn = document.querySelector("#a11y-read");
+  if (readBtn) {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      readBtn.hidden = true;
+    } else {
+      readBtn.addEventListener("click", () => toggleReadAloud());
+    }
+  }
+  document.querySelector("#a11y-reset")?.addEventListener("click", () => {
+    stopReadAloud();
+    applyA11yPrefs({ font: "md", contrast: false, spacing: false, reducedMotion: false });
+    saveA11yPrefs();
+    say("Display settings reset to default.");
   });
 
   const dialog = document.querySelector("#inspect-dialog");
@@ -5312,11 +5358,96 @@ function renameShop(form) {
   render();
 }
 
+const A11Y_PREFS_KEY = "neighbour-studio-a11y-v1";
+const VALID_FONT_SIZES = new Set(["sm", "md", "lg", "xl"]);
+
+function syncA11yToggle(selector, on, labels = ["Off", "On"]) {
+  const btn = document.querySelector(selector);
+  if (!btn) return;
+  btn.setAttribute("aria-pressed", String(Boolean(on)));
+  const pill = btn.querySelector(".a11y-state");
+  if (pill) pill.textContent = on ? labels[1] : labels[0];
+}
+
 function setFont(size) {
-  document.documentElement.dataset.font = size;
-  for (const id of ["font-sm", "font-md", "font-lg"]) {
-    document.getElementById(id).setAttribute("aria-pressed", String(id === `font-${size}`));
+  const safe = VALID_FONT_SIZES.has(size) ? size : "md";
+  document.documentElement.dataset.font = safe;
+  for (const id of ["font-sm", "font-md", "font-lg", "font-xl"]) {
+    const el = document.getElementById(id);
+    if (el) el.setAttribute("aria-pressed", String(id === `font-${safe}`));
   }
+}
+
+function applyA11yPrefs(prefs = {}) {
+  setFont(prefs.font || "md");
+  const contrast = Boolean(prefs.contrast);
+  const spacing = Boolean(prefs.spacing);
+  const reducedMotion = Boolean(prefs.reducedMotion);
+  document.documentElement.classList.toggle("contrast", contrast);
+  document.documentElement.classList.toggle("a11y-spacing", spacing);
+  document.documentElement.classList.toggle("a11y-reduced-motion", reducedMotion);
+  syncA11yToggle("#contrast", contrast);
+  syncA11yToggle("#a11y-spacing", spacing);
+  syncA11yToggle("#a11y-motion", reducedMotion);
+}
+
+function loadA11yPrefs() {
+  if (typeof globalThis.localStorage === "undefined") return { font: "md", contrast: false, spacing: false, reducedMotion: false };
+  try {
+    const raw = JSON.parse(globalThis.localStorage.getItem(A11Y_PREFS_KEY) || "{}");
+    return {
+      font: VALID_FONT_SIZES.has(raw?.font) ? raw.font : "md",
+      contrast: Boolean(raw?.contrast),
+      spacing: Boolean(raw?.spacing),
+      reducedMotion: Boolean(raw?.reducedMotion),
+    };
+  } catch {
+    return { font: "md", contrast: false, spacing: false, reducedMotion: false };
+  }
+}
+
+function saveA11yPrefs() {
+  if (typeof globalThis.localStorage === "undefined") return;
+  try {
+    globalThis.localStorage.setItem(
+      A11Y_PREFS_KEY,
+      JSON.stringify({
+        font: document.documentElement.dataset.font || "md",
+        contrast: document.documentElement.classList.contains("contrast"),
+        spacing: document.documentElement.classList.contains("a11y-spacing"),
+        reducedMotion: document.documentElement.classList.contains("a11y-reduced-motion"),
+      }),
+    );
+  } catch {
+    // Ignore restricted storage
+  }
+}
+
+function stopReadAloud() {
+  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+    try { window.speechSynthesis.cancel(); } catch {}
+  }
+  syncA11yToggle("#a11y-read", false, ["Play", "Stop"]);
+}
+
+function toggleReadAloud() {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  if (window.speechSynthesis.speaking) {
+    stopReadAloud();
+    say("Stopped reading aloud.");
+    return;
+  }
+  const main = document.querySelector("#main");
+  const text = (main?.innerText || "").replace(/\s+/g, " ").trim().slice(0, 1400);
+  if (!text) return;
+  window.speechSynthesis.cancel();
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = "en-HK";
+  utter.rate = 0.95;
+  utter.onend = () => syncA11yToggle("#a11y-read", false, ["Play", "Stop"]);
+  utter.onerror = () => syncA11yToggle("#a11y-read", false, ["Play", "Stop"]);
+  syncA11yToggle("#a11y-read", true, ["Play", "Stop"]);
+  window.speechSynthesis.speak(utter);
 }
 
 if (typeof document !== "undefined") {
@@ -5332,7 +5463,7 @@ if (typeof document !== "undefined") {
   } else if (window.location.hash === "#/account") {
     state.view = "account";
   }
-  setFont("md");
+  applyA11yPrefs(loadA11yPrefs());
   bind();
   render();
 }
