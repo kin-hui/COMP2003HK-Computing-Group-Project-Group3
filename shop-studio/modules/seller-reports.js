@@ -21,15 +21,20 @@ function httpError(code, message) {
 }
 
 function isNonNegInt(n) {
-  return Number.isInteger(n) && n >= 0;
+  return Number.isSafeInteger(n) && n >= 0;
+}
+
+function safeAdd(a, b) {
+  const sum = a + b;
+  return Number.isSafeInteger(sum) ? sum : Number.MAX_SAFE_INTEGER;
 }
 
 function extractOrderMetrics(order) {
   const hasItems = Array.isArray(order.items) && order.items.length > 0;
 
   const units = hasItems
-    ? order.items.reduce((sum, line) => sum + (Number.isInteger(line.qty) ? line.qty : 0), 0)
-    : Number.isInteger(order.qty)
+    ? order.items.reduce((sum, line) => safeAdd(sum, isNonNegInt(line?.qty) ? line.qty : 0), 0)
+    : isNonNegInt(order.qty)
       ? order.qty
       : 0;
 
@@ -38,13 +43,15 @@ function extractOrderMetrics(order) {
     merchandiseCents = order.merchandiseSubtotalCents;
   } else if (hasItems) {
     merchandiseCents = order.items.reduce((sum, line) => {
-      const q = Number.isInteger(line.qty) ? line.qty : 0;
-      const u = isNonNegInt(line.unitCentsSnapshot) ? line.unitCentsSnapshot : 0;
-      return sum + q * u;
+      const q = isNonNegInt(line?.qty) ? line.qty : 0;
+      const u = isNonNegInt(line?.unitCentsSnapshot) ? line.unitCentsSnapshot : 0;
+      const lineCents = q * u;
+      return safeAdd(sum, Number.isSafeInteger(lineCents) ? lineCents : 0);
     }, 0);
   } else {
     const u = isNonNegInt(order.unitCentsSnapshot) ? order.unitCentsSnapshot : 0;
-    merchandiseCents = units * u;
+    const raw = units * u;
+    merchandiseCents = Number.isSafeInteger(raw) ? raw : 0;
   }
 
   const deliveryCents = isNonNegInt(order.deliveryFeeCents) ? order.deliveryFeeCents : 0;
@@ -77,18 +84,22 @@ function extractOrderMetrics(order) {
  * Errors: 401 (unauthenticated), 403 (NGO Admin / customer / other seller).
  */
 export function getSellerReport(actor, shopId, data = {}) {
-  if (!actor || typeof actor.role !== "string" || !actor.userId) {
+  const userId = actor && typeof actor.userId === "string" ? actor.userId.trim() : "";
+  const role = actor && typeof actor.role === "string" ? actor.role.trim() : "";
+  if (!role || !userId) {
     throw httpError(401, "401 Unauthorized: authenticated seller actor required");
   }
-  if (actor.role !== ROLES.SELLER || actor.shopId !== shopId) {
+  const actorShopId = actor && typeof actor.shopId === "string" ? actor.shopId.trim() : "";
+  const targetShopId = typeof shopId === "string" ? shopId.trim() : "";
+  if (!targetShopId || role !== ROLES.SELLER || !actorShopId || actorShopId !== targetShopId) {
     throw httpError(403, "403 Forbidden: seller-only report");
   }
 
   const orders = Array.isArray(data.orders) ? data.orders : [];
   const products = Array.isArray(data.products) ? data.products : [];
-  const now = data.now instanceof Date ? data.now : new Date();
-  const lowStockThreshold = Number.isInteger(data.lowStockThreshold) ? data.lowStockThreshold : 2;
-  const expiringDays = Number.isInteger(data.expiringDays) ? data.expiringDays : 7;
+  const now = data.now instanceof Date && !Number.isNaN(data.now.getTime()) ? data.now : new Date();
+  const lowStockThreshold = isNonNegInt(data.lowStockThreshold) ? data.lowStockThreshold : 2;
+  const expiringDays = isNonNegInt(data.expiringDays) ? data.expiringDays : 7;
 
   // Deduplicate committed orders by orderId; unconfirmed claims count as HK$0.00
   const seenOrderIds = new Set();
@@ -98,46 +109,54 @@ export function getSellerReport(actor, shopId, data = {}) {
   let deliveryFeesCollectedCents = 0;
 
   for (const order of orders) {
-    if (!order || order.shopId !== shopId) continue;
+    if (!order || order.shopId !== targetShopId) continue;
     if (!COMMITTED_STATUSES.has(order.status)) continue;
-    if (!order.orderId || seenOrderIds.has(order.orderId)) continue;
+    const orderKey = order.orderId ?? order.id;
+    if (!orderKey || seenOrderIds.has(orderKey)) continue;
 
-    seenOrderIds.add(order.orderId);
+    seenOrderIds.add(orderKey);
     const { units, merchandiseCents, deliveryCents } = extractOrderMetrics(order);
     confirmedOrders += 1;
-    unitsSold += units;
-    merchandiseEarningsCents += merchandiseCents;
-    deliveryFeesCollectedCents += deliveryCents;
+    unitsSold = safeAdd(unitsSold, units);
+    merchandiseEarningsCents = safeAdd(merchandiseEarningsCents, merchandiseCents);
+    deliveryFeesCollectedCents = safeAdd(deliveryFeesCollectedCents, deliveryCents);
   }
 
-  const totalSettledCents = merchandiseEarningsCents + deliveryFeesCollectedCents;
+  const totalSettledCents = safeAdd(merchandiseEarningsCents, deliveryFeesCollectedCents);
 
   // Stock & sell-by alerts (zero buyer PII)
   const lowStockAlerts = [];
   const expiringSellByAlerts = [];
   const nowMs = now.getTime();
-  const windowMs = expiringDays * 24 * 60 * 60 * 1000;
+  const cutoffMs = nowMs + expiringDays * 24 * 60 * 60 * 1000;
 
   for (const prod of products) {
-    if (!prod || prod.shopId !== shopId) continue;
+    if (!prod || prod.shopId !== targetShopId) continue;
     const productId = prod.productId ?? prod.id ?? "";
-    const name = prod.name ?? "";
-    const qty = Number.isInteger(prod.qty) ? prod.qty : 0;
+    const name = prod.name ?? prod.title ?? "";
+    const rawQty = prod.qty !== undefined ? prod.qty : prod.stock;
+    const validQty = isNonNegInt(rawQty) ? rawQty : null;
 
-    if (qty <= lowStockThreshold) {
-      lowStockAlerts.push({ productId, name, qty });
+    if (validQty !== null && validQty <= lowStockThreshold) {
+      lowStockAlerts.push({ productId, name, qty: validQty });
     }
 
     if (typeof prod.sellBy === "string" && prod.sellBy.trim()) {
       const sellByMs = Date.parse(prod.sellBy);
-      if (!Number.isNaN(sellByMs) && sellByMs >= nowMs && sellByMs - nowMs <= windowMs) {
-        expiringSellByAlerts.push({ productId, name, sellBy: prod.sellBy, qty });
+      if (!Number.isNaN(sellByMs) && sellByMs <= cutoffMs) {
+        expiringSellByAlerts.push({
+          productId,
+          name,
+          sellBy: prod.sellBy,
+          expired: sellByMs < nowMs,
+          ...(validQty !== null ? { qty: validQty } : {}),
+        });
       }
     }
   }
 
   return {
-    shopId,
+    shopId: targetShopId,
     confirmedOrders,
     unitsSold,
     merchandiseEarningsCents,

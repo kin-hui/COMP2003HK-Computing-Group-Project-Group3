@@ -15,17 +15,37 @@ function httpError(code, message) {
 }
 
 function assertActor(actor) {
-  if (!actor || typeof actor.role !== "string" || !actor.userId) {
+  const userId = actor && typeof actor.userId === "string" ? actor.userId.trim() : "";
+  const role = actor && typeof actor.role === "string" ? actor.role.trim() : "";
+  if (!role || !userId) {
     throw httpError(401, "401 Unauthorized: authenticated actor with role and userId required");
   }
+  const shopId = actor && typeof actor.shopId === "string" ? actor.shopId.trim() : "";
+  return { role, userId, shopId };
 }
 
 function isNonNegInt(n) {
-  return Number.isInteger(n) && n >= 0;
+  return Number.isSafeInteger(n) && n >= 0;
 }
 
 function isPosInt(n) {
-  return Number.isInteger(n) && n > 0;
+  return Number.isSafeInteger(n) && n > 0;
+}
+
+function safeAdd(a, b, label) {
+  const sum = a + b;
+  if (!Number.isSafeInteger(sum)) {
+    throw httpError(400, `400 Bad Request: integer overflow in ${label}`);
+  }
+  return sum;
+}
+
+function safeMul(a, b, label) {
+  const prod = a * b;
+  if (!Number.isSafeInteger(prod)) {
+    throw httpError(400, `400 Bad Request: integer overflow in ${label}`);
+  }
+  return prod;
 }
 
 function cloneOrder(order) {
@@ -36,7 +56,13 @@ function cloneOrder(order) {
     productId: order.productId,
     qty: order.qty,
     unitCentsSnapshot: order.unitCentsSnapshot,
-    items: order.items.map((line) => ({ ...line })),
+    items: order.items.map((line) => ({
+      productId: line.productId,
+      variantId: line.variantId,
+      qty: line.qty,
+      unitCentsSnapshot: line.unitCentsSnapshot,
+      lineTotalCents: line.lineTotalCents,
+    })),
     fulfilment: order.fulfilment,
     contact: order.contact,
     address: order.address,
@@ -45,6 +71,7 @@ function cloneOrder(order) {
     totalCents: order.totalCents,
     status: order.status,
     receiptRef: order.receiptRef,
+    confirmedAt: order.confirmedAt,
     createdAt: order.createdAt,
   };
 }
@@ -57,13 +84,15 @@ function cloneOrder(order) {
  * @param {(shopId: string, productId: string, variantId?: string|null) => ({ cents: number, effectiveCents?: number, qty: number } | null)} [deps.getProduct]
  * @param {(shopId: string, productId: string, qty: number, variantId?: string|null) => (boolean | { ok?: boolean, reserved?: boolean, unitCentsSnapshot?: number })} [deps.reserveStock]
  * @param {(shopId: string, productId: string, qty: number, variantId?: string|null) => void} [deps.releaseStock]
+ * @param {(shopId: string) => number} [deps.getDeliveryFee] - Authoritative server-side delivery fee in integer cents
  * @param {(order: object) => void} [deps.onPaymentConfirmed]
  * @returns {object} Orders & QR service methods
  */
 export function createOrdersQrService(deps = {}) {
-  const { getProduct, reserveStock, releaseStock, onPaymentConfirmed } = deps;
+  const { getProduct, reserveStock, releaseStock, getDeliveryFee, onPaymentConfirmed } = deps;
   const orders = new Map();
   const idempotencyIndex = new Map();
+  const emittedConfirmations = new Set();
   let nextSeq = 1001;
 
   const ALLOWED_TRANSITIONS = {
@@ -88,8 +117,8 @@ export function createOrdersQrService(deps = {}) {
    *         403 (non-customer), 404 (product not found), 409 (insufficient stock / idempotency conflict).
    */
   function createOrder(actor, payload = {}) {
-    assertActor(actor);
-    if (actor.role !== ROLES.CUSTOMER) {
+    const auth = assertActor(actor);
+    if (auth.role !== ROLES.CUSTOMER) {
       throw httpError(403, "403 Forbidden: only customers can create orders");
     }
 
@@ -114,12 +143,13 @@ export function createOrdersQrService(deps = {}) {
       throw httpError(400, "400 Bad Request: delivery requires buyer contact and address");
     }
 
-    // Free Neighbourhood Pickup NEVER charges delivery fee
+    // Free Neighbourhood Pickup NEVER charges delivery fee.
+    // When authoritative getDeliveryFee(shopId) is provided, ignore buyer-supplied fee.
     let deliveryFeeCents = 0;
     if (fulfilment === "delivery") {
-      const rawFee = payload.deliveryFeeCents ?? 0;
+      const rawFee = typeof getDeliveryFee === "function" ? getDeliveryFee(shopId) : (payload.deliveryFeeCents ?? 0);
       if (!isNonNegInt(rawFee)) {
-        throw httpError(400, "400 Bad Request: deliveryFeeCents must be a non-negative integer");
+        throw httpError(400, "400 Bad Request: deliveryFeeCents must be a safe non-negative integer");
       }
       deliveryFeeCents = rawFee;
     }
@@ -145,10 +175,10 @@ export function createOrdersQrService(deps = {}) {
 
     // Defect #2 Fix: bind idempotencyKey to full normalized payload (items + fulfilment + contact/address + fee)
     const idempotencyKey = typeof payload.idempotencyKey === "string" ? payload.idempotencyKey.trim() : "";
-    const scopedIdemKey = idempotencyKey ? `${shopId}::${actor.userId}::${idempotencyKey}` : "";
+    const scopedIdemKey = idempotencyKey ? `${shopId}::${auth.userId}::${idempotencyKey}` : "";
     const fingerprint = JSON.stringify({
       shopId,
-      buyerId: actor.userId,
+      buyerId: auth.userId,
       fulfilment,
       contact,
       address,
@@ -165,98 +195,122 @@ export function createOrdersQrService(deps = {}) {
     }
 
     // Atomic P3 stock reservation + Defect #1 Fix (use discounted unitCentsSnapshot returned by reserveStock)
+    const hasReserveHook = typeof reserveStock === "function";
     const reservedLines = [];
     const orderItems = [];
+    const requestedByKey = new Map();
 
     const rollbackReserved = () => {
-      if (typeof releaseStock !== "function") return;
+      if (!hasReserveHook || typeof releaseStock !== "function") return;
       for (const line of reservedLines) {
+        if (line.released) continue;
+        line.released = true;
         releaseStock(shopId, line.productId, line.qty, line.variantId);
       }
     };
 
-    for (const line of normalizedItems) {
-      const product = typeof getProduct === "function" ? getProduct(shopId, line.productId, line.variantId) : null;
-      if (typeof getProduct === "function" && !product) {
-        rollbackReserved();
-        throw httpError(404, `404 Not Found: product ${line.productId} not found in shop ${shopId}`);
-      }
+    try {
+      for (const line of normalizedItems) {
+        const product = typeof getProduct === "function" ? getProduct(shopId, line.productId, line.variantId) : null;
+        if (typeof getProduct === "function" && !product) {
+          throw httpError(404, `404 Not Found: product ${line.productId} not found in shop ${shopId}`);
+        }
 
-      let reserveResult = true;
-      if (typeof reserveStock === "function") {
-        reserveResult = reserveStock(shopId, line.productId, line.qty, line.variantId);
-      }
+        let reserveResult = true;
+        if (hasReserveHook) {
+          reserveResult = reserveStock(shopId, line.productId, line.qty, line.variantId);
+          const reserveSucceeded =
+            typeof reserveResult === "object" && reserveResult !== null
+              ? reserveResult.ok !== false && reserveResult.reserved !== false
+              : Boolean(reserveResult);
 
-      const reserveSucceeded =
-        typeof reserveResult === "object" && reserveResult !== null
-          ? reserveResult.ok !== false && reserveResult.reserved !== false
-          : Boolean(reserveResult);
+          if (!reserveSucceeded) {
+            throw httpError(409, `409 Insufficient stock for product ${line.productId}`);
+          }
+          reservedLines.push({ ...line, released: false });
+        } else if (product) {
+          const availableQty = isNonNegInt(product.qty)
+            ? product.qty
+            : isNonNegInt(product.stock)
+              ? product.stock
+              : null;
+          if (availableQty !== null) {
+            const skuKey = `${line.productId}::${line.variantId ?? ""}`;
+            const cumulative = safeAdd(requestedByKey.get(skuKey) ?? 0, line.qty, "requested qty");
+            if (availableQty < cumulative) {
+              throw httpError(409, `409 Insufficient stock for product ${line.productId}`);
+            }
+            requestedByKey.set(skuKey, cumulative);
+          }
+        }
 
-      if (!reserveSucceeded) {
-        rollbackReserved();
-        throw httpError(409, `409 Insufficient stock for product ${line.productId}`);
-      }
-
-      reservedLines.push(line);
-
-      const snapshotFromReserve =
-        typeof reserveResult === "object" && reserveResult !== null && isNonNegInt(reserveResult.unitCentsSnapshot)
-          ? reserveResult.unitCentsSnapshot
-          : null;
-      const fallbackCents =
-        product && isNonNegInt(product.effectiveCents)
-          ? product.effectiveCents
-          : product && isNonNegInt(product.cents)
-            ? product.cents
+        const snapshotFromReserve =
+          typeof reserveResult === "object" && reserveResult !== null && isNonNegInt(reserveResult.unitCentsSnapshot)
+            ? reserveResult.unitCentsSnapshot
             : null;
+        const fallbackCents =
+          product && isNonNegInt(product.effectiveCents)
+            ? product.effectiveCents
+            : product && isNonNegInt(product.cents)
+              ? product.cents
+              : null;
 
-      const unitCentsSnapshot = snapshotFromReserve ?? fallbackCents;
-      if (!isNonNegInt(unitCentsSnapshot)) {
-        rollbackReserved();
-        throw httpError(400, `400 Bad Request: unable to resolve integer unitCentsSnapshot for ${line.productId}`);
+        const unitCentsSnapshot = snapshotFromReserve ?? fallbackCents;
+        if (!isNonNegInt(unitCentsSnapshot)) {
+          throw httpError(400, `400 Bad Request: unable to resolve safe integer unitCentsSnapshot for ${line.productId}`);
+        }
+
+        const lineTotalCents = safeMul(unitCentsSnapshot, line.qty, "lineTotalCents");
+        orderItems.push({
+          productId: line.productId,
+          variantId: line.variantId,
+          qty: line.qty,
+          unitCentsSnapshot,
+          lineTotalCents,
+        });
       }
 
-      orderItems.push({
-        productId: line.productId,
-        variantId: line.variantId,
-        qty: line.qty,
-        unitCentsSnapshot,
-        lineTotalCents: unitCentsSnapshot * line.qty,
-      });
+      // Defect #4 Fix: explicit safe-integer fee breakdown
+      const merchandiseSubtotalCents = orderItems.reduce(
+        (sum, l) => safeAdd(sum, l.lineTotalCents, "merchandiseSubtotalCents"),
+        0
+      );
+      const totalCents = safeAdd(merchandiseSubtotalCents, deliveryFeeCents, "totalCents");
+      const totalQty = orderItems.reduce((sum, l) => safeAdd(sum, l.qty, "totalQty"), 0);
+
+      const orderId = `NGO-${nextSeq++}`;
+      const order = {
+        orderId,
+        shopId,
+        buyerId: auth.userId,
+        productId: orderItems[0].productId,
+        qty: totalQty,
+        unitCentsSnapshot: orderItems[0].unitCentsSnapshot,
+        items: orderItems,
+        fulfilment,
+        contact,
+        address,
+        merchandiseSubtotalCents,
+        deliveryFeeCents,
+        totalCents,
+        status: ORDER_STATUSES.UNPAID,
+        receiptRef: null,
+        confirmedAt: null,
+        reservedLines,
+        stockReserved: hasReserveHook && reservedLines.length > 0,
+        createdAt: new Date().toISOString(),
+      };
+
+      orders.set(orderId, order);
+      if (scopedIdemKey) {
+        idempotencyIndex.set(scopedIdemKey, { orderId, fingerprint });
+      }
+
+      return cloneOrder(order);
+    } catch (err) {
+      rollbackReserved();
+      throw err;
     }
-
-    // Defect #4 Fix: explicit fee breakdown
-    const merchandiseSubtotalCents = orderItems.reduce((sum, l) => sum + l.lineTotalCents, 0);
-    const totalCents = merchandiseSubtotalCents + deliveryFeeCents;
-    const totalQty = orderItems.reduce((sum, l) => sum + l.qty, 0);
-
-    const orderId = `NGO-${nextSeq++}`;
-    const order = {
-      orderId,
-      shopId,
-      buyerId: actor.userId,
-      productId: orderItems[0].productId,
-      qty: totalQty,
-      unitCentsSnapshot: orderItems[0].unitCentsSnapshot,
-      items: orderItems,
-      fulfilment,
-      contact,
-      address,
-      merchandiseSubtotalCents,
-      deliveryFeeCents,
-      totalCents,
-      status: ORDER_STATUSES.UNPAID,
-      receiptRef: null,
-      stockReserved: true,
-      createdAt: new Date().toISOString(),
-    };
-
-    orders.set(orderId, order);
-    if (scopedIdemKey) {
-      idempotencyIndex.set(scopedIdemKey, { orderId, fingerprint });
-    }
-
-    return cloneOrder(order);
   }
 
   /**
@@ -266,15 +320,15 @@ export function createOrdersQrService(deps = {}) {
    * Errors: 400 (empty receiptRef), 401, 403 (non-uploading buyer / seller / NGO), 404, 409 (invalid state).
    */
   function uploadReceipt(actor, orderId, receiptRef) {
-    assertActor(actor);
+    const auth = assertActor(actor);
     const order = orders.get(orderId);
     if (!order) throw httpError(404, "404 Not Found: order does not exist");
-    if (actor.role !== ROLES.CUSTOMER || actor.userId !== order.buyerId) {
+    if (auth.role !== ROLES.CUSTOMER || auth.userId !== order.buyerId) {
       throw httpError(403, "403 Forbidden: only the uploading buyer can attach a receipt");
     }
     const cleanRef = typeof receiptRef === "string" ? receiptRef.trim() : "";
     if (!cleanRef) throw httpError(400, "400 Bad Request: receiptRef is required");
-    if (order.status !== ORDER_STATUSES.UNPAID && order.status !== ORDER_STATUSES.RECEIPT_UPLOADED) {
+    if (order.status !== ORDER_STATUSES.UNPAID) {
       throw httpError(409, `409 Conflict: cannot upload receipt in status ${order.status}`);
     }
 
@@ -290,12 +344,12 @@ export function createOrdersQrService(deps = {}) {
    * Errors: 401, 403, 404.
    */
   function readReceipt(actor, orderId) {
-    assertActor(actor);
+    const auth = assertActor(actor);
     const order = orders.get(orderId);
     if (!order) throw httpError(404, "404 Not Found: order does not exist");
 
-    const isBuyer = actor.role === ROLES.CUSTOMER && actor.userId === order.buyerId;
-    const isOwningSeller = actor.role === ROLES.SELLER && actor.shopId === order.shopId;
+    const isBuyer = auth.role === ROLES.CUSTOMER && auth.userId === order.buyerId;
+    const isOwningSeller = auth.role === ROLES.SELLER && auth.shopId !== "" && auth.shopId === order.shopId;
     if (!isBuyer && !isOwningSeller) {
       throw httpError(403, "403 Forbidden: private receipt access denied");
     }
@@ -315,14 +369,15 @@ export function createOrdersQrService(deps = {}) {
    * Errors: 401, 403, 404, 409.
    */
   function confirmPayment(actor, orderId) {
-    assertActor(actor);
+    const auth = assertActor(actor);
     const order = orders.get(orderId);
     if (!order) throw httpError(404, "404 Not Found: order does not exist");
-    if (actor.role !== ROLES.SELLER || actor.shopId !== order.shopId) {
+    if (auth.role !== ROLES.SELLER || !auth.shopId || auth.shopId !== order.shopId) {
       throw httpError(403, "403 Forbidden: only the owning seller can confirm payment");
     }
 
     if (
+      order.confirmedAt !== null ||
       order.status === ORDER_STATUSES.SELLER_CONFIRMED ||
       order.status === ORDER_STATUSES.READY_OR_DELIVERING ||
       order.status === ORDER_STATUSES.COMPLETED
@@ -335,10 +390,14 @@ export function createOrdersQrService(deps = {}) {
     }
 
     order.status = ORDER_STATUSES.SELLER_CONFIRMED;
+    order.confirmedAt = new Date().toISOString();
     order.stockReserved = false; // Stock is now committed to a confirmed sale
 
-    if (typeof onPaymentConfirmed === "function") {
-      onPaymentConfirmed(cloneOrder(order));
+    if (!emittedConfirmations.has(orderId)) {
+      emittedConfirmations.add(orderId);
+      if (typeof onPaymentConfirmed === "function") {
+        onPaymentConfirmed(cloneOrder(order));
+      }
     }
 
     return cloneOrder(order);
@@ -353,10 +412,10 @@ export function createOrdersQrService(deps = {}) {
    * Errors: 401, 403, 404, 409.
    */
   function updateOrderStatus(actor, orderId, nextStatus) {
-    assertActor(actor);
+    const auth = assertActor(actor);
     const order = orders.get(orderId);
     if (!order) throw httpError(404, "404 Not Found: order does not exist");
-    if (actor.role !== ROLES.SELLER || actor.shopId !== order.shopId) {
+    if (auth.role !== ROLES.SELLER || !auth.shopId || auth.shopId !== order.shopId) {
       throw httpError(403, "403 Forbidden: only the owning seller can update order status");
     }
 
@@ -365,10 +424,17 @@ export function createOrdersQrService(deps = {}) {
       throw httpError(409, `409 Conflict: invalid status transition ${order.status} -> ${nextStatus}`);
     }
 
+    // Post-confirmation disputes cannot revert to unconfirmed receipt_uploaded
+    if (order.confirmedAt !== null && nextStatus === ORDER_STATUSES.RECEIPT_UPLOADED) {
+      throw httpError(409, "409 Conflict: confirmed order cannot revert to receipt_uploaded");
+    }
+
     if (nextStatus === ORDER_STATUSES.CANCELLED && order.stockReserved) {
       if (typeof releaseStock === "function") {
-        for (const line of order.items) {
+        for (const line of order.reservedLines) {
+          if (line.released) continue;
           releaseStock(order.shopId, line.productId, line.qty, line.variantId);
+          line.released = true;
         }
       }
       order.stockReserved = false;
@@ -385,13 +451,14 @@ export function createOrdersQrService(deps = {}) {
    * Errors: 401, 403.
    */
   function listShopOrders(actor, shopId) {
-    assertActor(actor);
-    if (actor.role !== ROLES.SELLER || actor.shopId !== shopId) {
+    const auth = assertActor(actor);
+    const targetShopId = typeof shopId === "string" ? shopId.trim() : "";
+    if (!targetShopId || auth.role !== ROLES.SELLER || !auth.shopId || auth.shopId !== targetShopId) {
       throw httpError(403, "403 Forbidden: seller-only shop order list");
     }
     const result = [];
     for (const order of orders.values()) {
-      if (order.shopId === shopId) result.push(cloneOrder(order));
+      if (order.shopId === targetShopId) result.push(cloneOrder(order));
     }
     return result;
   }
@@ -403,6 +470,7 @@ export function createOrdersQrService(deps = {}) {
     confirmPayment,
     updateOrderStatus,
     listShopOrders,
+    listOrdersForShop: listShopOrders,
   };
 }
 

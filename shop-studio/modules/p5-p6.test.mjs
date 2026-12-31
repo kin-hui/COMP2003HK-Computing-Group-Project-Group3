@@ -173,3 +173,107 @@ test("P6: separates merchandise vs delivery earnings & clean new-shop baseline",
   assert.throws(() => getSellerReport(ngoAdmin, "shopA", { orders }), (err) => err.code === 403);
   assert.throws(() => getSellerReport(sellerB, "shopA", { orders }), (err) => err.code === 403);
 });
+
+test("P5: prevents duplicate onPaymentConfirmed & post-confirmation revert to receipt_uploaded", () => {
+  let confirmEvents = 0;
+  const svc = createOrdersQrService({
+    getProduct: () => ({ cents: 5000, qty: 5 }),
+    onPaymentConfirmed: () => {
+      confirmEvents += 1;
+    },
+  });
+
+  const o = svc.createOrder(buyerA, { shopId: "shopA", productId: "p1", qty: 1 });
+  svc.uploadReceipt(buyerA, o.orderId, "receipt://r1");
+  // Repeat receipt upload must fail with 409
+  assert.throws(() => svc.uploadReceipt(buyerA, o.orderId, "receipt://r2"), (err) => err.code === 409);
+
+  const confirmed = svc.confirmPayment(sellerA, o.orderId);
+  assert.ok(confirmed.confirmedAt);
+  assert.equal(confirmEvents, 1);
+
+  // Post-confirmation dispute cannot revert to receipt_uploaded or re-emit confirmation
+  svc.updateOrderStatus(sellerA, o.orderId, ORDER_STATUSES.DISPUTED);
+  assert.throws(
+    () => svc.updateOrderStatus(sellerA, o.orderId, ORDER_STATUSES.RECEIPT_UPLOADED),
+    (err) => err.code === 409,
+  );
+  svc.confirmPayment(sellerA, o.orderId);
+  assert.equal(confirmEvents, 1);
+  // Compatibility alias listOrdersForShop works
+  assert.equal(svc.listOrdersForShop(sellerA, "shopA").length, 1);
+});
+
+test("P5: exception-safe rollback, no phantom release without reserveStock, and authoritative delivery fee", () => {
+  const stock = { p1: 3, p2: 3 };
+  const svcThrow = createOrdersQrService({
+    getProduct: (_s, id) => ({ cents: 2000, qty: stock[id] }),
+    reserveStock: (_s, id, q) => {
+      if (id === "p2") throw new Error("P3 transient failure");
+      stock[id] -= q;
+      return true;
+    },
+    releaseStock: (_s, id, q) => {
+      stock[id] += q;
+    },
+  });
+  assert.throws(
+    () =>
+      svcThrow.createOrder(buyerA, {
+        shopId: "shopA",
+        items: [
+          { productId: "p1", qty: 2 },
+          { productId: "p2", qty: 1 },
+        ],
+      }),
+    /P3 transient failure/,
+  );
+  assert.equal(stock.p1, 3); // Rolled back despite thrown error
+
+  let phantomReleases = 0;
+  const svcNoReserve = createOrdersQrService({
+    getProduct: (_s, id) => ({ cents: 2500, qty: id === "empty" ? 0 : 2 }),
+    releaseStock: () => {
+      phantomReleases += 1;
+    },
+    getDeliveryFee: () => 4000,
+  });
+  // Zero-stock order rejected even without reserveStock hook
+  assert.throws(
+    () => svcNoReserve.createOrder(buyerA, { shopId: "shopA", productId: "empty", qty: 1 }),
+    (err) => err.code === 409,
+  );
+  // Authoritative delivery fee ignores client-supplied 0
+  const o = svcNoReserve.createOrder(buyerA, {
+    shopId: "shopA",
+    productId: "p1",
+    qty: 1,
+    fulfilment: "delivery",
+    contact: "91234567",
+    address: "Central, HK",
+    deliveryFeeCents: 0,
+  });
+  assert.equal(o.deliveryFeeCents, 4000);
+  svcNoReserve.updateOrderStatus(sellerA, o.orderId, ORDER_STATUSES.CANCELLED);
+  assert.equal(phantomReleases, 0); // No phantom release when reserveStock was never used
+});
+
+test("P5/P6: strict actor/tenant checks & P3 alert compatibility (stock/title/expired sellBy)", () => {
+  const svc = createOrdersQrService({ getProduct: () => ({ cents: 1000, qty: 5 }) });
+  assert.throws(() => svc.createOrder({ role: "customer", userId: "   " }, { shopId: "shopA", productId: "p1", qty: 1 }), (err) => err.code === 401);
+  assert.throws(() => getSellerReport({ role: "seller", userId: "s1" }, undefined, {}), (err) => err.code === 403);
+
+  const report = getSellerReport(sellerA, "shopA", {
+    now: new Date("2026-12-31T00:00:00Z"),
+    orders: [],
+    products: [
+      { id: "p1", shopId: "shopA", title: "Fresh Jam", stock: 1, sellBy: "2026-12-29" },
+      { id: "p2", shopId: "shopA", name: "No Qty Metadata" },
+    ],
+  });
+  assert.equal(report.lowStockAlerts.length, 1);
+  assert.equal(report.lowStockAlerts[0].name, "Fresh Jam");
+  assert.equal(report.lowStockAlerts[0].qty, 1);
+  assert.equal(report.expiringSellByAlerts.length, 1);
+  assert.equal(report.expiringSellByAlerts[0].expired, true);
+});
