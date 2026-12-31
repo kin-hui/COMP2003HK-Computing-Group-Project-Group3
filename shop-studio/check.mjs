@@ -289,11 +289,12 @@ const aiNgoBlocked = await runHybridAssistant({
 assert.equal(aiNgoBlocked.blocked, true);
 assert.equal(aiNgoBlocked.report, null);
 
-/* 6. Phase-1 Multi-Account Auth (1 NGO Admin + 2 Isolated Shop Owners) */
-assert.equal(DEMO_ACCOUNTS.length, 3);
+/* 6. Phase-1 Multi-Account Auth (1 NGO Admin + 2 Isolated Shop Owners + 1 Customer) */
+assert.equal(DEMO_ACCOUNTS.length, 4);
 assert.equal(findDemoAccount("admin@2003ngo.hk")?.role, "ngo");
 assert.equal(findDemoAccount("owner1@clothyoak.hk")?.shopId, "seller1");
 assert.equal(findDemoAccount("owner2@newmaker.hk")?.shopId, "seller2");
+assert.equal(findDemoAccount("buyer@neighbour.hk")?.role, "customer");
 assert.equal(findDemoAccount("unknown@example.com"), null);
 
 /* 7. P5 Orders, Seller QR Receipt Privacy & Fulfilment Module */
@@ -469,7 +470,17 @@ assert.match(p1Guest.userId, /^guest-[a-f0-9]{24}$/);
 assert.equal(ensureGuestCustomerSession(memStorage, "test-guest").userId, p1Guest.userId);
 
 const pubStore = createSharedStoreAdapter({ storage: memStorage, storageKey: "test-pub" });
-pubStore.publishShop({ shopId: "s-pub-1", slug: "freshbake", name: "Fresh Bake" });
+const pubSnap = pubStore.publishShop({
+  shopId: "s-pub-1",
+  slug: "freshbake",
+  name: "Fresh Bake",
+  sales: [{ cents: 9999 }],
+  orders: [{ orderId: "NGO-SECRET" }],
+  pendingOrders: [{ orderId: "NGO-PENDING" }],
+});
+assert.equal(pubSnap.sales, undefined);
+assert.equal(pubSnap.orders, undefined);
+assert.equal(pubSnap.pendingOrders, undefined);
 assert.equal(pubStore.getPublishedBySlug("freshbake")?.shopId, "s-pub-1");
 assert.equal(pubStore.getPublishedBySlug("unknown"), null);
 pubStore.publishShop({ shopId: "s-pub-1", slug: "freshbake2", name: "Fresh Bake" });
@@ -515,5 +526,12 @@ assert.equal(profiles.has("cust-del-1"), false);
 assert.equal(sampleOrders[0].buyerId, "deleted-customer");
 assert.equal(sampleOrders[0].contact, "");
 assert.equal(sampleOrders[0].totalCents, 17800);
+
+// Verify demo customer account exists and maps to customer role with zero studio access
+const demoCustomer = findDemoAccount("buyer@neighbour.hk");
+assert.ok(demoCustomer);
+assert.equal(toContractActor(demoCustomer).role, "customer");
+assert.equal(getRoleVisibility(demoCustomer).canSeeStudioNav, false);
+assert.equal(getRoleVisibility(demoCustomer).canSeeSellerCopilot, false);
 
 console.log("shop-studio checks passed (helpers + 17 themes + 16 frames + 2-shop contract + AI capabilities + free AI assistant + phase-1 auth + p5 orders-qr + p6 reports + storefront category/filter/sort + p1/p2/ai readiness + shared-store)");

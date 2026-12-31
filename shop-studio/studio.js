@@ -27,14 +27,42 @@ import {
   clearPersistedStudio,
 } from "./modules/auth.js";
 
+const CUSTOMER_PROFILES_KEY = "neighbour-studio-customer-profiles-v1";
 const orderTrackingTokens = new Map();
 const customerProfiles = new Map();
+if (typeof globalThis.localStorage !== "undefined") {
+  try {
+    const savedProfiles = JSON.parse(globalThis.localStorage.getItem(CUSTOMER_PROFILES_KEY) || "{}");
+    if (savedProfiles && typeof savedProfiles === "object") {
+      for (const [uid, prof] of Object.entries(savedProfiles)) {
+        if (prof && typeof prof === "object") customerProfiles.set(uid, prof);
+      }
+    }
+  } catch {
+    // Ignore corrupt local profile cache
+  }
+}
+function persistCustomerProfiles() {
+  if (typeof globalThis.localStorage === "undefined") return;
+  try {
+    const obj = {};
+    for (const [uid, prof] of customerProfiles.entries()) obj[uid] = prof;
+    globalThis.localStorage.setItem(CUSTOMER_PROFILES_KEY, JSON.stringify(obj));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 const sharedStore = createSharedStoreAdapter({
   apiBase: typeof window !== "undefined" && typeof window.__NEIGHBOUR_API_BASE__ === "string"
     ? window.__NEIGHBOUR_API_BASE__
     : "",
-  onSync: () => {
-    if (typeof document !== "undefined") render();
+  onSync: (ev) => {
+    if (typeof document === "undefined") return;
+    if (ev?.type === "error") {
+      say(`Remote sync warning (${ev.action || "sync"} HTTP ${ev.status || "offline"}) — saved locally.`);
+      return;
+    }
+    render();
   },
 });
 
@@ -862,6 +890,11 @@ function applyAccountSession(account, { keepView = false } = {}) {
     if (!keepView) state.view = shop.onboarded ? "home" : "onboarding";
   } else if (account.role === "ngo") {
     if (!keepView) state.view = "shops";
+  } else if (account.role === "customer") {
+    if (!keepView) {
+      state.view = "live-shop";
+      if (!state.liveSlug) state.liveSlug = "clothysell";
+    }
   }
 }
 
@@ -986,9 +1019,14 @@ function current() {
 
 function findPublishedBySlug(slug) {
   if (typeof slug !== "string" || !slug) return null;
+  const cleanSlug = slug.trim().toLowerCase();
   for (const shop of Object.values(state.shops)) {
-    if (shop.published && shop.published.slug === slug) return shop.published;
+    if (shop.published && shop.published.slug === cleanSlug) return shop.published;
   }
+  const shared = sharedStore.getPublishedBySlug(cleanSlug);
+  if (shared) return shared;
+  // Trigger non-blocking remote hydration when an external backend is configured
+  sharedStore.hydrateRemoteBySlug(cleanSlug);
   return null;
 }
 
@@ -2048,7 +2086,13 @@ function syncHash() {
     window.history.replaceState(null, "", `#/shop/${state.liveSlug}`);
   } else if (state.view === "order-status" && state.orderToken) {
     window.history.replaceState(null, "", `#/order/${encodeURIComponent(state.orderToken)}`);
-  } else if (window.location.hash.startsWith("#/shop/") || window.location.hash.startsWith("#/order/")) {
+  } else if (state.view === "account") {
+    window.history.replaceState(null, "", "#/account");
+  } else if (
+    window.location.hash.startsWith("#/shop/") ||
+    window.location.hash.startsWith("#/order/") ||
+    window.location.hash === "#/account"
+  ) {
     window.history.replaceState(null, "", window.location.pathname + window.location.search);
   }
 }
@@ -2076,7 +2120,7 @@ let focusKey = "";
 function render() {
   const vis = getRoleVisibility(state.session);
   if (typeof document !== "undefined" && document.body) {
-    document.body.dataset.viewMode = (!vis.canSeeStudioTools && (state.view === "live-shop" || state.view === "order-status"))
+    document.body.dataset.viewMode = (!vis.canSeeStudioTools && (state.view === "live-shop" || state.view === "order-status" || state.view === "account"))
       ? "customer-live"
       : "studio";
   }
@@ -2100,11 +2144,94 @@ function render() {
   focusKey = key;
 }
 
+let externalAddToCartHandler = null;
+
+function openDefaultProductDetail(shopId, productId) {
+  if (typeof document === "undefined") return false;
+  const dialog = document.querySelector("#product-dialog");
+  if (!dialog) return false;
+
+  const shop = state.shops[shopId]?.published
+    || state.shops[shopId]
+    || sharedStore.listPublished().find((s) => s.shopId === shopId || s.id === shopId)
+    || findPublishedBySlug(state.liveSlug);
+  const products = shop?.products || [];
+  const product = products.find((p) => (p.productId || p.id) === productId);
+  if (!shop || !product) return false;
+
+  const stockLabel = product.qty <= 0
+    ? "Sold out"
+    : product.qty <= 2
+      ? `Only ${product.qty} left`
+      : `${product.qty} in stock`;
+  const tags = Array.isArray(product.tags) ? product.tags : [];
+
+  dialog.replaceChildren(
+    h("div", { class: "product-qv" }, [
+      h("div", { class: "product-qv-media" }, [
+        h("img", {
+          src: product.photo || defaultPhotoFor(shop),
+          alt: product.name,
+        }),
+      ]),
+      h("div", { class: "product-qv-body" }, [
+        h("div", { class: "product-qv-head" }, [
+          h("div", {}, [
+            h("p", { class: "slot-meta" }, [shop.design?.title || shop.name || "Neighbourhood shop"]),
+            h("h2", { id: "product-modal-title" }, [product.name]),
+          ]),
+          h("button", {
+            type: "button",
+            class: "chip",
+            "data-action": "close-product-detail",
+            "aria-label": "Close product details",
+          }, ["✕"]),
+        ]),
+        h("p", { class: "product-qv-price" }, [formatHkd(product.cents)]),
+        h("div", { class: "tag-row" }, [
+          h("span", { class: "pill-tag" }, [stockLabel]),
+          product.category ? h("span", { class: "pill-tag" }, [product.category]) : null,
+          product.sellBy ? h("span", { class: "pill-tag" }, [`Best by ${product.sellBy}`]) : null,
+        ]),
+        product.description || product.note
+          ? h("p", { class: "note" }, [product.description || product.note])
+          : h("p", { class: "note" }, [
+              "Direct neighbourhood maker item. Free neighbourhood pickup or seller-arranged local delivery with zero platform fees.",
+            ]),
+        tags.length
+          ? h("div", { class: "tag-row" }, tags.slice(0, 6).map((t) => h("span", { class: "pill-tag" }, [`#${t}`])))
+          : null,
+        h("div", { class: "actions" }, [
+          product.qty > 0
+            ? h("button", {
+                type: "button",
+                class: "primary",
+                "data-action": "quick-add-bag",
+                "data-shop-id": shop.shopId || shop.id || shopId,
+                "data-product-id": product.productId || product.id,
+              }, ["Order via QR Checkout →"])
+            : h("button", { type: "button", class: "chip", disabled: true }, ["Currently sold out"]),
+          h("button", { type: "button", class: "chip", "data-action": "close-product-detail" }, ["Close"]),
+        ]),
+      ]),
+    ]),
+  );
+  if (!dialog.open) dialog.showModal();
+  return true;
+}
+
 if (typeof window !== "undefined") {
+  if (typeof window.openProductDetail !== "function") {
+    window.openProductDetail = openDefaultProductDetail;
+  }
   window.NeighbourStudioApi = Object.freeze({
     registerProductDetailHandler(fn) {
       if (typeof fn === "function") window.openProductDetail = fn;
     },
+    registerAddToCartHandler(fn) {
+      if (typeof fn === "function") externalAddToCartHandler = fn;
+    },
+    openDefaultProductDetail,
     getContractActor: () => toContractActor(state.session),
     getRoleVisibility: () => getRoleVisibility(state.session),
     ensureGuestSession: () => ensureGuestCustomerSession(),
@@ -2179,15 +2306,19 @@ function paintSessionBar() {
     );
     return;
   }
+  const actor = toContractActor(state.session);
   bar.replaceChildren(
     h("span", { class: "session-pill" }, [state.session.displayName]),
+    actor.role === ROLES.CUSTOMER
+      ? h("button", { class: "chip", "data-action": "open-account" }, ["My Account"])
+      : null,
     h("button", { class: "chip", "data-action": "sign-out" }, ["Sign out"]),
   );
 }
 
 function paintNav() {
   const nav = document.querySelector("#nav");
-  if (!state.session) {
+  if (!state.session || toContractActor(state.session).role === ROLES.CUSTOMER) {
     nav.replaceChildren();
     return;
   }
@@ -2418,8 +2549,72 @@ function orderStatusView() {
   ]);
 }
 
+function accountView() {
+  const actor = toContractActor(state.session);
+  if (!state.session || actor.role !== ROLES.CUSTOMER) {
+    return loginView();
+  }
+  const savedProfile = customerProfiles.get(actor.userId) || {
+    displayName: state.session.displayName || "",
+    email: "",
+    phone: "",
+  };
+  const myOrders = collectAllOrdersForTracking().filter((o) => o && o.buyerId === actor.userId);
+
+  return h("section", { class: "page-shell", "aria-label": "Customer account" }, [
+    h("div", { class: "card stack", style: "max-inline-size:40rem;margin-inline:auto;padding:var(--space-lg);" }, [
+      h("h1", { tabindex: "-1" }, ["My Customer Account"]),
+      h("p", { class: "muted" }, [
+        "Manage your optional contact details for pickup/delivery follow-up, view your order history, or permanently delete your account.",
+      ]),
+      h("form", { id: "account-profile-form", class: "stack" }, [
+        h("label", { class: "field" }, [
+          h("span", {}, ["Display name"]),
+          h("input", { name: "displayName", type: "text", maxlength: "60", value: savedProfile.displayName || "" }),
+        ]),
+        h("label", { class: "field" }, [
+          h("span", {}, ["Optional email for order follow-up"]),
+          h("input", { name: "email", type: "email", maxlength: "120", value: savedProfile.email || "" }),
+        ]),
+        h("label", { class: "field" }, [
+          h("span", {}, ["Optional phone for pickup or delivery"]),
+          h("input", { name: "phone", type: "tel", maxlength: "30", value: savedProfile.phone || "" }),
+        ]),
+        h("div", { class: "actions" }, [
+          h("button", { type: "submit", class: "primary" }, ["Save profile"]),
+          h("a", { class: "btn", href: "#/shop/clothysell" }, ["Back to shops"]),
+        ]),
+      ]),
+      h("hr"),
+      h("div", { class: "stack" }, [
+        h("h2", {}, [`My Orders (${myOrders.length})`]),
+        myOrders.length
+          ? h("ul", { class: "readiness-list" }, myOrders.map((o) => h("li", { class: "readiness-item is-ready" }, [
+              h("span", {}, [`${o.orderId} · ${String(o.status || "").replace(/_/g, " ")} · ${formatHkd(o.totalCents || 0)}`]),
+            ])))
+          : h("p", { class: "muted" }, ["No orders placed under this account yet."]),
+      ]),
+      h("div", { class: "account-danger" }, [
+        h("h2", {}, ["Delete My Account"]),
+        h("p", { class: "muted" }, [
+          "Deleting your account permanently removes your saved profile and anonymizes your contact details while keeping anonymized order totals for seller bookkeeping.",
+        ]),
+        state.confirmDeleteAccount
+          ? h("div", { class: "actions" }, [
+              h("button", { type: "button", class: "danger", "data-action": "confirm-delete-account" }, ["Confirm permanent deletion"]),
+              h("button", { type: "button", class: "chip", "data-action": "cancel-delete-account" }, ["Cancel"]),
+            ])
+          : h("div", { class: "actions" }, [
+              h("button", { type: "button", class: "chip", "data-action": "ask-delete-account" }, ["Delete my account"]),
+            ]),
+      ]),
+    ]),
+  ]);
+}
+
 function viewNode() {
   if (state.view === "order-status") return orderStatusView();
+  if (state.view === "account") return accountView();
   if (state.view === "live-shop") return liveShopView();
   if (!state.session) return loginView();
   if (state.role === "ngo") return ngoView();
@@ -3539,6 +3734,9 @@ function bind() {
     } else if (window.location.hash.startsWith("#/order/")) {
       state.orderToken = decodeURIComponent(window.location.hash.slice("#/order/".length)).trim();
       state.view = "order-status";
+      render();
+    } else if (window.location.hash === "#/account") {
+      state.view = "account";
       render();
     }
   });
@@ -4698,9 +4896,83 @@ function onAction(event) {
   if (action === "drop-shop") {
     if (Object.keys(state.shops).length < 2) return;
     delete state.shops[id];
+    sharedStore.removePublished(id);
     if (!state.shops[state.active]) state.active = Object.keys(state.shops)[0];
     state.confirmRemove = "";
     render();
+    return;
+  }
+
+  if (action === "open-product-detail") {
+    const shopId = button.dataset.shopId || current()?.id || "";
+    const productId = button.dataset.productId || "";
+    if (typeof window !== "undefined" && typeof window.openProductDetail === "function" && productId) {
+      window.openProductDetail(shopId, productId);
+    }
+    return;
+  }
+
+  if (action === "close-product-detail") {
+    const dlg = document.querySelector("#product-dialog");
+    if (dlg && dlg.open) dlg.close();
+    return;
+  }
+
+  if (action === "quick-add-bag") {
+    const shopId = button.dataset.shopId || "";
+    const productId = button.dataset.productId || "";
+    const dlg = document.querySelector("#product-dialog");
+    if (dlg && dlg.open) dlg.close();
+    if (typeof externalAddToCartHandler === "function" && shopId && productId) {
+      externalAddToCartHandler(shopId, productId, 1);
+      say("Added to bag.");
+      return;
+    }
+    if (productId) state.shopFocusProductId = productId;
+    state.tplTab = "payment";
+    say("Opened direct QR checkout for this item.");
+    render();
+    return;
+  }
+
+  if (action === "open-account") {
+    state.confirmDeleteAccount = false;
+    state.view = "account";
+    syncHash();
+    render();
+    return;
+  }
+
+  if (action === "ask-delete-account") {
+    state.confirmDeleteAccount = true;
+    render();
+    return;
+  }
+
+  if (action === "cancel-delete-account") {
+    state.confirmDeleteAccount = false;
+    render();
+    return;
+  }
+
+  if (action === "confirm-delete-account") {
+    const actor = toContractActor(state.session);
+    try {
+      const res = deleteCustomerAccount(actor, actor.userId, {
+        profiles: customerProfiles,
+        orders: collectAllOrdersForTracking(),
+      });
+      persistCustomerProfiles();
+      state.confirmDeleteAccount = false;
+      state.session = null;
+      state.view = "live-shop";
+      if (!state.liveSlug) state.liveSlug = "clothysell";
+      syncHash();
+      say(`Account deleted (${res.anonymizedOrders} order record${res.anonymizedOrders === 1 ? "" : "s"} anonymized).`);
+      render();
+    } catch (err) {
+      say(err?.message || "Unable to delete account.");
+    }
     return;
   }
   if (action === "open-shop" && state.shops[id]) {
@@ -4784,6 +5056,22 @@ function buildBriefAdvice(rawText) {
 function onSubmit(event) {
   const form = event.target;
   if (!(form instanceof HTMLFormElement)) return;
+
+  if (form.id === "account-profile-form") {
+    event.preventDefault();
+    const actor = toContractActor(state.session);
+    if (!state.session || actor.role !== ROLES.CUSTOMER) return;
+    const fd = new FormData(form);
+    const displayName = String(fd.get("displayName") || "").trim().slice(0, 60);
+    const email = String(fd.get("email") || "").trim().slice(0, 120);
+    const phone = String(fd.get("phone") || "").trim().slice(0, 30);
+    customerProfiles.set(actor.userId, { displayName, email, phone });
+    persistCustomerProfiles();
+    if (displayName) state.session.displayName = displayName;
+    say("Customer profile saved.");
+    render();
+    return;
+  }
 
   if (form.id === "login-form") {
     event.preventDefault();
@@ -5041,6 +5329,8 @@ if (typeof document !== "undefined") {
   } else if (window.location.hash.startsWith("#/order/")) {
     state.orderToken = decodeURIComponent(window.location.hash.slice("#/order/".length)).trim();
     state.view = "order-status";
+  } else if (window.location.hash === "#/account") {
+    state.view = "account";
   }
   setFont("md");
   bind();

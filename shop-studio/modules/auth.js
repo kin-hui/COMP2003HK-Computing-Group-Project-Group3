@@ -41,6 +41,15 @@ export const DEMO_ACCOUNTS = Object.freeze([
     badge: "Shop Owner · First-Time Setup",
     summary: "First-time shop owner — prompts to name your shop & generate your live URL on first login.",
   },
+  {
+    id: "acc-customer1",
+    email: "buyer@neighbour.hk",
+    role: "customer",
+    shopId: null,
+    displayName: "Alex Wong (Customer)",
+    badge: "Customer",
+    summary: "Shopper account — browse published shops, track private orders, save optional contact info, or delete account.",
+  },
 ]);
 
 export function findDemoAccount(emailOrId) {

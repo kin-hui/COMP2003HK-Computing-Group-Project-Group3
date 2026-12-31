@@ -260,8 +260,27 @@ export function createSharedStoreAdapter(opts = {}) {
     }
   }
 
+  const PRIVATE_KEYS = new Set(["sales", "orders", "pendingOrders", "receipts", "buyerId", "contact", "address"]);
+
+  function sanitizePublicSnapshot(snapshot, shopId, slug) {
+    const clean = {};
+    for (const [k, v] of Object.entries(snapshot || {})) {
+      if (!PRIVATE_KEYS.has(k)) clean[k] = v;
+    }
+    clean.shopId = shopId;
+    clean.slug = slug;
+    clean.active = true;
+    clean.updatedAt = typeof snapshot?.updatedAt === "string" ? snapshot.updatedAt : new Date().toISOString();
+    return structuredClone(clean);
+  }
+
+  function notifySync(payload) {
+    if (typeof opts.onSync === "function") opts.onSync(payload);
+  }
+
   /**
    * Publish or update a detached storefront snapshot keyed by immutable shopId.
+   * Strips any private seller/buyer keys before persisting or pushing remotely.
    * @param {object} snapshot
    */
   function publishShop(snapshot) {
@@ -274,18 +293,21 @@ export function createSharedStoreAdapter(opts = {}) {
     if (!shopId || !slug) {
       throw httpError(400, "400 Bad Request: published shop requires immutable shopId and slug");
     }
-    const clean = structuredClone({ ...snapshot, shopId, slug, active: true });
+    const clean = sanitizePublicSnapshot({ ...snapshot, updatedAt: new Date().toISOString() }, shopId, slug);
     cache.set(shopId, clean);
     persistLocal();
     broadcast({ type: "published", shopId, slug });
 
     if (apiBase && typeof globalThis.fetch === "function") {
-      // Non-blocking remote push when backend is configured
       globalThis.fetch(`${apiBase}/api/published-shops/${encodeURIComponent(shopId)}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(clean),
-      }).catch(() => {});
+      })
+        .then((res) => {
+          if (!res.ok) notifySync({ type: "error", action: "publish", shopId, status: res.status });
+        })
+        .catch(() => notifySync({ type: "error", action: "publish", shopId, status: 0 }));
     }
     return structuredClone(clean);
   }
@@ -303,7 +325,55 @@ export function createSharedStoreAdapter(opts = {}) {
       persistLocal();
       broadcast({ type: "removed", shopId: cleanId, slug: prev?.slug || "" });
     }
+    if (apiBase && typeof globalThis.fetch === "function") {
+      globalThis.fetch(`${apiBase}/api/published-shops/${encodeURIComponent(cleanId)}`, {
+        method: "DELETE",
+      })
+        .then((res) => {
+          if (!res.ok) notifySync({ type: "error", action: "remove", shopId: cleanId, status: res.status });
+        })
+        .catch(() => notifySync({ type: "error", action: "remove", shopId: cleanId, status: 0 }));
+    }
     return removed;
+  }
+
+  const inflightSlugs = new Set();
+
+  /**
+   * Fetch a published shop by slug from the optional remote backend and cache locally.
+   * Never overwrites a newer local snapshot.
+   * @param {string} slug
+   * @returns {Promise<object|null>}
+   */
+  async function hydrateRemoteBySlug(slug) {
+    const cleanSlug = typeof slug === "string" ? slug.trim().toLowerCase() : "";
+    if (!cleanSlug || !apiBase || typeof globalThis.fetch !== "function") return null;
+    if (inflightSlugs.has(cleanSlug)) return null;
+    inflightSlugs.add(cleanSlug);
+    try {
+      const res = await globalThis.fetch(`${apiBase}/api/published-shops/by-slug/${encodeURIComponent(cleanSlug)}`);
+      if (!res.ok) return null;
+      const data = await res.json();
+      const snap = data?.shop;
+      if (snap && snap.shopId && snap.slug === cleanSlug) {
+        const clean = sanitizePublicSnapshot(snap, snap.shopId, cleanSlug);
+        const existing = cache.get(clean.shopId);
+        const existingMs = existing?.updatedAt ? Date.parse(existing.updatedAt) : 0;
+        const incomingMs = clean.updatedAt ? Date.parse(clean.updatedAt) : 0;
+        if (existing && !Number.isNaN(existingMs) && !Number.isNaN(incomingMs) && existingMs > incomingMs) {
+          return structuredClone(existing);
+        }
+        cache.set(clean.shopId, clean);
+        persistLocal();
+        notifySync({ type: "hydrated", shopId: clean.shopId, slug: cleanSlug });
+        return structuredClone(clean);
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      inflightSlugs.delete(cleanSlug);
+    }
   }
 
   /**
@@ -345,6 +415,7 @@ export function createSharedStoreAdapter(opts = {}) {
     removePublished,
     getPublishedBySlug,
     listPublished,
+    hydrateRemoteBySlug,
     reload: loadLocal,
     close,
   };

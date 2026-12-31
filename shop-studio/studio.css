@@ -4175,3 +4175,69 @@ body[data-view-mode="customer-live"] [data-studio-only],
 body[data-view-mode="customer-live"] .studio-footer {
   display: none;
 }
+
+/* Built-in Product Quick-View Dialog (P2 §7 default; overridable by P4) */
+dialog.inspect-dialog.product-dialog {
+  inline-size: min(44rem, calc(100vw - 2 * var(--space-md)));
+  max-block-size: 90dvh;
+  padding: 0;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  overflow: hidden;
+}
+.product-qv {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  overflow-y: auto;
+  max-block-size: 90dvh;
+}
+.product-qv-media {
+  border-radius: var(--radius-inner);
+  overflow: hidden;
+  background: var(--subtle);
+  aspect-ratio: 4 / 5;
+}
+.product-qv-media img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  display: block;
+}
+.product-qv-body {
+  display: grid;
+  align-content: start;
+  gap: var(--space-sm);
+}
+.product-qv-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: var(--space-xs);
+}
+.product-qv-price {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+@media (max-width: 680px) {
+  .product-qv {
+    grid-template-columns: 1fr;
+    padding: var(--space-md);
+  }
+  .product-qv-media {
+    aspect-ratio: 16 / 10;
+  }
+}
+
+/* Customer Account Deletion Danger Box (P1 §1/§4) */
+.account-danger {
+  border: 1px solid var(--danger, #b91c1c);
+  border-radius: var(--radius);
+  padding: var(--space-md);
+  background: var(--surface);
+  display: grid;
+  gap: var(--space-xs);
+}
