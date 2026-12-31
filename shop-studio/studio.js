@@ -863,15 +863,38 @@ function hydrateState() {
   if (!saved) return;
   if (saved.shops && typeof saved.shops === "object" && Object.keys(saved.shops).length) {
     state.shops = saved.shops;
+    const defaults = createDefaultShops();
     // One-time migration for older saved states: add demo-craft once without restoring deleted shops later.
     if (!saved.seededDemoCraft && !state.shops["demo-craft"]) {
-      const defaults = createDefaultShops();
       const usedSlugs = new Set(Object.values(state.shops).map((s) => s.slug));
       if (!usedSlugs.has(defaults["demo-craft"].slug)) {
         state.shops["demo-craft"] = defaults["demo-craft"];
       }
     }
     state.seededDemoCraft = true;
+
+    // Migrate existing demo shops cleanly without overwriting seller edits
+    for (const [sid, shop] of Object.entries(state.shops)) {
+      if (!shop || typeof shop !== "object") continue;
+      if ((sid === "seller1" || sid === "demo-craft") && shop.design && !shop.design.qrPhotoUrl && defaults[sid]?.design?.qrPhotoUrl) {
+        shop.design.qrPhotoUrl = defaults[sid].design.qrPhotoUrl;
+        if (shop.published && shop.published.design && !shop.published.design.qrPhotoUrl) {
+          shop.published.design.qrPhotoUrl = defaults[sid].design.qrPhotoUrl;
+        }
+      }
+      if (sid === "demo-craft" && shop.ownerEmail === "demo@mudandcharm.hk") {
+        shop.ownerEmail = "owner-mud@mudandcharm.hk";
+      }
+      if (shop.published) {
+        if ("salesCounts" in shop.published) {
+          delete shop.published.salesCounts;
+        }
+        if (!Array.isArray(shop.published.popularProductIds)) {
+          shop.published.popularProductIds = snapshotPublished(shop).popularProductIds;
+        }
+        if (!shop.published.shopId) shop.published.shopId = shop.id || sid;
+      }
+    }
   }
   if (saved.session && saved.session.id) {
     const acc = findDemoAccount(saved.session.id);
@@ -882,6 +905,14 @@ function hydrateState() {
 }
 
 function applyAccountSession(account, { keepView = false } = {}) {
+  // Security: never establish an owner session if their shop was removed by NGO Admin
+  if (account.role === "owner" && (!account.shopId || !state.shops[account.shopId])) {
+    state.session = null;
+    state.role = "guest";
+    resetSessionTransientState();
+    state.loginError = "This shop account is no longer active or was removed by 2003 NGO.";
+    return false;
+  }
   state.session = {
     id: account.id,
     email: account.email,
@@ -905,6 +936,7 @@ function applyAccountSession(account, { keepView = false } = {}) {
       if (!state.liveSlug) state.liveSlug = "clothysell";
     }
   }
+  return true;
 }
 
 function signOutSession() {
@@ -1200,15 +1232,14 @@ function tplShowroomRail(shop, interactive) {
               ]),
               interactive
                 ? h("button", {
+                    type: "button",
                     class: "rollover-pill",
-                    disabled: product.qty <= 0,
-                    "data-action": product.qty > 0 ? "tpl-tab" : "",
-                    "data-id": "payment",
-                    "aria-label": product.qty > 0
-                      ? `View QR payment options for ${product.name}`
-                      : `${product.name} is sold out`,
-                  }, [product.qty > 0 ? "View QR payment →" : "Sold out"])
-                : h("span", { class: "rollover-pill" }, [product.qty > 0 ? "View QR payment →" : "Sold out"]),
+                    "data-action": "open-product-detail",
+                    "data-shop-id": shop.shopId || shop.id || "",
+                    "data-product-id": product.productId || product.id || "",
+                    "aria-label": `Quick view ${product.name}`,
+                  }, [product.qty > 0 ? "Quick view +" : "View details"])
+                : h("span", { class: "rollover-pill" }, [product.qty > 0 ? "Quick view +" : "Sold out"]),
             ]),
             h("div", { class: "rail-caption" }, [
               h("p", { class: "rail-name" }, [product.name]),
@@ -1298,7 +1329,7 @@ function tplSavorBody(shop, opts = {}) {
               h("span", { class: `photo-badge num ${product.qty <= 2 ? "is-low" : ""}` }, [
                 product.qty <= 2 ? `Only ${product.qty} left` : `${product.qty} ready`,
               ]),
-              h("span", { class: "rollover-pill" }, ["Add to bag +"]),
+              quickViewPill(shop, product),
             ]),
             h("div", { class: "savor-card-body" }, [
               h("div", { class: "local-card-badges" }, [
@@ -1367,7 +1398,7 @@ function tplEditorialBody(shop, opts = {}) {
           h("span", { class: `photo-badge num ${product.qty <= 2 ? "is-low" : ""}` }, [
             product.qty <= 2 ? `Only ${product.qty} left` : `${product.qty} ready`,
           ]),
-          h("span", { class: "rollover-pill" }, ["Quick view +"]),
+          quickViewPill(shop, product),
         ]),
         h("div", { class: "savor-card-body" }, [
           h("div", { class: "local-card-badges" }, [
@@ -1418,7 +1449,7 @@ function tplCatalogBody(shop) {
           h("span", { class: `photo-badge num ${product.qty <= 2 ? "is-low" : ""}` }, [
             product.qty <= 2 ? `${product.qty} left` : `${product.qty} in stock`,
           ]),
-          h("span", { class: "rollover-pill" }, ["Add +"]),
+          quickViewPill(shop, product),
         ]),
         h("div", { class: "savor-card-body" }, [
           h("div", { class: "local-card-badges" }, [
@@ -1439,6 +1470,28 @@ function tplCatalogBody(shop) {
 /* =========================================================
    10 ADDITIONAL LAYOUT FRAME RENDERERS (Total: 16 Frames)
    ========================================================= */
+function quickViewRowBtn(shop, product) {
+  return h("button", {
+    type: "button",
+    class: "chip",
+    "data-action": "open-product-detail",
+    "data-shop-id": shop.shopId || shop.id || "",
+    "data-product-id": product.productId || product.id || "",
+    "aria-label": `View details for ${product.name}`,
+  }, ["View"]);
+}
+
+function quickViewPill(shop, product) {
+  return h("button", {
+    type: "button",
+    class: "rollover-pill",
+    "data-action": "open-product-detail",
+    "data-shop-id": shop.shopId || shop.id || "",
+    "data-product-id": product.productId || product.id || "",
+    "aria-label": `Quick view ${product.name}`,
+  }, [product.qty > 0 ? "Quick view +" : "View details"]);
+}
+
 function productCard(shop, product, ratioClass = "ratio-4-3") {
   return h("li", { class: "savor-card" }, [
     h("div", { class: `photo-frame ${ratioClass}` }, [
@@ -1446,7 +1499,14 @@ function productCard(shop, product, ratioClass = "ratio-4-3") {
       h("span", { class: `photo-badge num ${product.qty <= 2 ? "is-low" : ""}` }, [
         product.qty <= 2 ? `Only ${product.qty} left` : `${product.qty} ready`,
       ]),
-      h("span", { class: "rollover-pill" }, ["Quick view +"]),
+      h("button", {
+        type: "button",
+        class: "rollover-pill",
+        "data-action": "open-product-detail",
+        "data-shop-id": shop.shopId || shop.id || "",
+        "data-product-id": product.productId || product.id || "",
+        "aria-label": `Quick view ${product.name}`,
+      }, [product.qty > 0 ? "Quick view +" : "View details"]),
     ]),
     h("div", { class: "savor-card-body" }, [
       h("div", { class: "local-card-badges" }, [
@@ -1500,6 +1560,7 @@ function tplExtraFrameBody(shop, frameId) {
             h("p", { class: "tpl-product" }, [p.name]),
             h("span", { class: "price num" }, [formatHkd(p.cents)]),
           ]),
+          quickViewRowBtn(shop, p),
         ]))),
       ]),
     ]);
@@ -1522,6 +1583,7 @@ function tplExtraFrameBody(shop, frameId) {
           h("p", { class: "tpl-product" }, [p.name]),
         ]),
         h("strong", { class: "price num" }, [formatHkd(p.cents)]),
+        quickViewRowBtn(shop, p),
       ]))),
     ]);
   }
@@ -1541,7 +1603,10 @@ function tplExtraFrameBody(shop, frameId) {
             h("div", { class: "slot-meta" }, [`${p.category || "Menu"} · ${p.qty} left`]),
           ]),
         ]),
-        h("span", { class: "price num" }, [formatHkd(p.cents)]),
+        h("div", { class: "actions" }, [
+          h("span", { class: "price num" }, [formatHkd(p.cents)]),
+          quickViewRowBtn(shop, p),
+        ]),
       ]))),
     ]);
   }
@@ -1584,7 +1649,10 @@ function tplExtraFrameBody(shop, frameId) {
               h("img", { class: "compact-thumb", src: p.photo || shop.preset, alt: p.name, loading: "lazy" }),
               h("strong", { class: "tpl-product" }, [p.name]),
             ]),
-            h("span", { class: "price num" }, [formatHkd(p.cents)]),
+            h("div", { class: "actions" }, [
+              h("span", { class: "price num" }, [formatHkd(p.cents)]),
+              quickViewRowBtn(shop, p),
+            ]),
           ])),
         ]),
       ]),
@@ -1670,7 +1738,16 @@ function tplStockBody(shop) {
         h("p", { class: "slot-meta" }, [
           product.sellBy ? `Harvest / sell-by: ${product.sellBy}` : product.category || "Available now",
         ]),
-        h("p", { class: "price num" }, [formatHkd(product.cents)]),
+        h("div", { class: "inner-row" }, [
+          h("p", { class: "price num" }, [formatHkd(product.cents)]),
+          h("button", {
+            type: "button",
+            class: "chip",
+            "data-action": "open-product-detail",
+            "data-shop-id": shop.shopId || shop.id || "",
+            "data-product-id": product.productId || product.id || "",
+          }, ["Details →"]),
+        ]),
       ]),
     ]))),
   ]);
@@ -1718,6 +1795,9 @@ function tplCheckoutBody(shop) {
 function tplPaymentBody(shop) {
   const methods = (shop.design.paymentMethods || []).length ? shop.design.paymentMethods : ["PayMe", "FPS", "AlipayHK"];
   const hasCustomQr = Boolean(shop.design.qrPhotoUrl);
+  const selectedItem = state.shopFocusProductId
+    ? (shop.products || []).find((p) => (p.productId || p.id) === state.shopFocusProductId)
+    : null;
   return h("div", { class: "tpl-body tpl-inner-page" }, [
     h("div", { class: "inner-head" }, [
       h("p", { class: "tpl-kicker" }, ["Direct Settlement · HK$0.00 Platform Fee"]),
@@ -1728,6 +1808,17 @@ function tplPaymentBody(shop) {
           : "This shop accepts direct PayMe / Personal FPS / AlipayHK settlement at pickup or confirmation.",
       ]),
     ]),
+    selectedItem
+      ? h("div", { class: "inner-card selected-qr-item" }, [
+          h("div", { class: "inner-row" }, [
+            h("strong", {}, [`Selected item: ${selectedItem.name}`]),
+            h("span", { class: "price num" }, [formatHkd(selectedItem.cents)]),
+          ]),
+          h("p", { class: "slot-meta" }, [
+            `Qty 1 · ${selectedItem.qty > 0 ? `${selectedItem.qty} in stock` : "Currently sold out"} · Free neighbourhood pickup or +${formatHkd(shop.design.deliveryFeeCents || 0)} local delivery`,
+          ]),
+        ])
+      : null,
     h("div", { class: "qr-grid" }, [
       ...(hasCustomQr
         ? [h("div", { class: "inner-card qr-card" }, [
@@ -2136,8 +2227,15 @@ function setRole(role) {
 
 function go(view) {
   if (state.role === "ngo" && view !== "shops" && view !== "live-shop") return;
+  if (state.role === "owner" && (!state.session?.shopId || !state.shops[state.session.shopId])) return;
   state.view = view;
-  if (view === "live-shop" && !state.liveSlug) state.liveSlug = current().slug;
+  if (view === "live-shop") {
+    state.previewShop = null;
+    state.tplTab = "storefront";
+    resetShopBrowseFilters();
+    const ownShop = current();
+    state.liveSlug = ownShop?.published?.slug || ownShop?.slug || state.liveSlug;
+  }
   syncHash();
   render();
 }
@@ -3897,23 +3995,26 @@ function buildStudioAiRunner() {
       const s = state.shops[shopId];
       const normalizedOrders = Array.isArray(s?.orders) && s.orders.length > 0
         ? s.orders.map((o) => ({ ...o, shopId }))
-        : (s?.sales || []).map((row, idx) => ({
-            orderId: row.orderId || row.ref || `LEGACY-${shopId}-${idx + 1}`,
-            shopId,
-            status: ORDER_STATUSES.SELLER_CONFIRMED,
-            qty: Number.isSafeInteger(row.qty) ? row.qty : 1,
-            unitCentsSnapshot: Number.isSafeInteger(row.unitCentsSnapshot)
+        : (s?.sales || []).map((row, idx) => {
+            const qty = Number.isSafeInteger(row.qty) && row.qty > 0 ? row.qty : 1;
+            const unitCents = Number.isSafeInteger(row.unitCentsSnapshot)
               ? row.unitCentsSnapshot
               : Number.isSafeInteger(row.cents)
                 ? row.cents
-                : 0,
-            merchandiseSubtotalCents: Number.isSafeInteger(row.merchandiseSubtotalCents)
+                : 0;
+            const subtotal = Number.isSafeInteger(row.merchandiseSubtotalCents)
               ? row.merchandiseSubtotalCents
-              : Number.isSafeInteger(row.cents)
-                ? row.cents
-                : 0,
-            deliveryFeeCents: Number.isSafeInteger(row.deliveryFeeCents) ? row.deliveryFeeCents : 0,
-          }));
+              : unitCents * qty;
+            return {
+              orderId: row.orderId || row.ref || `LEGACY-${shopId}-${idx + 1}`,
+              shopId,
+              status: ORDER_STATUSES.SELLER_CONFIRMED,
+              qty,
+              unitCentsSnapshot: unitCents,
+              merchandiseSubtotalCents: Number.isSafeInteger(subtotal) ? subtotal : 0,
+              deliveryFeeCents: Number.isSafeInteger(row.deliveryFeeCents) ? row.deliveryFeeCents : 0,
+            };
+          });
       const normalizedProducts = (s?.products || []).map((p) => ({
         ...p,
         shopId,
@@ -4404,9 +4505,9 @@ function onAction(event) {
   if (action === "quick-login") {
     const acc = findDemoAccount(id);
     if (acc) {
-      applyAccountSession(acc);
+      const ok = applyAccountSession(acc);
       syncHash();
-      say(`Signed in as ${acc.displayName}.`);
+      say(ok ? `Signed in as ${acc.displayName}.` : (state.loginError || "Unable to sign in."));
       render();
     }
     return;
@@ -5023,7 +5124,9 @@ function onAction(event) {
     if (mode === "guest") {
       state.session = null;
       state.role = "guest";
+      resetSessionTransientState();
       state.aiMode = "customer";
+      state.tplTab = "storefront";
       state.liveSlug = staySlug;
       state.view = "live-shop";
       syncHash();
@@ -5035,6 +5138,7 @@ function onAction(event) {
       const acc = findDemoAccount("buyer@neighbour.hk");
       if (acc) applyAccountSession(acc, { keepView: true });
       state.aiMode = "customer";
+      state.tplTab = "storefront";
       state.liveSlug = staySlug;
       state.view = "live-shop";
       syncHash();
@@ -5046,9 +5150,17 @@ function onAction(event) {
       const email = mode === "owner-mud" ? "owner-mud@mudandcharm.hk" : "owner1@clothyoak.hk";
       const acc = findDemoAccount(email);
       if (acc) {
-        applyAccountSession(acc, { keepView: false });
+        const ok = applyAccountSession(acc, { keepView: false });
+        if (!ok) {
+          say(state.loginError || "This shop was removed by 2003 NGO.");
+          state.view = "live-shop";
+          syncHash();
+          render();
+          return;
+        }
         const owned = state.shops[acc.shopId];
-        state.liveSlug = owned?.slug || staySlug;
+        state.tplTab = "storefront";
+        state.liveSlug = owned?.published?.slug || owned?.slug || staySlug;
         state.view = "live-shop";
         syncHash();
         say(`Switched to Shop Owner view for ${owned?.name || "shop"}. Click "Customize this shop →" to edit theme, layout, or products.`);
@@ -5282,9 +5394,9 @@ function onSubmit(event) {
       render();
       return;
     }
-    applyAccountSession(acc);
+    const ok = applyAccountSession(acc);
     syncHash();
-    say(`Signed in as ${acc.displayName}.`);
+    say(ok ? `Signed in as ${acc.displayName}.` : (state.loginError || "Unable to sign in."));
     render();
     return;
   }
@@ -5505,10 +5617,19 @@ function renameShop(form) {
     input.focus();
     return;
   }
+  const prevSlug = shop.published?.slug || shop.slug;
   shop.name = name;
   shop.design.title = name;
   shop.slug = uniqueSlug(name, shop.id);
-  if (shop.published) shop.published.slug = shop.slug;
+  if (shop.published) {
+    shop.published.name = shop.name;
+    shop.published.slug = shop.slug;
+    if (shop.published.design) shop.published.design.title = shop.design.title;
+    sharedStore.publishShop({ ...shop.published, shopId: shop.id, slug: shop.slug });
+  }
+  if (state.liveSlug === prevSlug) state.liveSlug = shop.slug;
+  syncHash();
+  say(`Renamed shop to ${shop.name} (/${shop.slug}).`);
   render();
 }
 

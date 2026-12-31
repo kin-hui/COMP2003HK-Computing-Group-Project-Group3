@@ -301,6 +301,10 @@ html.contrast :focus-visible {
   outline: 3px solid var(--black) !important;
   outline-offset: 3px !important;
 }
+html.contrast .seg button[aria-pressed="true"] {
+  background: var(--black) !important;
+  color: var(--white) !important;
+}
 
 html, body { overflow-x: clip; }
 html { scroll-padding-top: var(--space-3xl); }
@@ -4434,4 +4438,28 @@ dialog.inspect-dialog.product-dialog {
   background: var(--surface);
   display: grid;
   gap: var(--space-xs);
+}
+
+/* Round 2 Polish: Touch Quick-View visibility & 360px/A++ mobile popover anchoring */
+@media (hover: none), (pointer: coarse) {
+  html.js button.rollover-pill {
+    opacity: 1;
+    transform: none;
+  }
+}
+.session-bar {
+  flex-wrap: wrap;
+}
+@media (max-width: 680px) {
+  .a11y-pop,
+  .demo-pop {
+    position: fixed;
+    inset-inline: var(--space-sm);
+    inset-block-start: 4.5rem;
+    inline-size: auto;
+    max-block-size: calc(100dvh - 5.5rem);
+  }
+}
+.selected-qr-item {
+  border-inline-start: 4px solid var(--accent);
 }
