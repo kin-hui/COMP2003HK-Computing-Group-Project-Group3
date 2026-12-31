@@ -1,5 +1,20 @@
 import assert from "node:assert/strict";
-import { THEMES, BUILTIN_PAGES, suggestTheme, slugifyShop, centsFromPrice, stockQty, sumCents } from "./studio.js";
+import {
+  THEMES,
+  BUILTIN_PAGES,
+  suggestTheme,
+  slugifyShop,
+  centsFromPrice,
+  stockQty,
+  sumCents,
+  filterAndSortProducts,
+  toContractActor,
+  getRoleVisibility,
+  publicShopUrl,
+  evaluatePublishReadiness,
+  extractPhotoSearchKeywords,
+  classifyRgbToColorTag,
+} from "./studio.js";
 import {
   FRAME_RECIPES,
   THEME_SKINS_META,
@@ -20,6 +35,8 @@ import {
   sanitizeTags,
   stockQty as catalogStockQty,
 } from "./modules/catalog.js";
+import { createOrdersQrService } from "./modules/orders-qr.js";
+import { getSellerReport } from "./modules/seller-reports.js";
 
 /* 1. Core studio helpers */
 assert.deepEqual([...THEMES], ["field", "bloom"]);
@@ -365,4 +382,166 @@ assert.equal(stockReport.expiring.some((row) => row.productId === "p2" && row.ex
 assert.equal(catalog.listLowStockAndExpiring(sellerB, "shopA").code, 403);
 assert.equal(catalog.listLowStockAndExpiring(ngoAdmin, "shopA").code, 403);
 
-console.log("shop-studio checks passed (helpers + 17 themes + 16 frames + 2-shop contract + AI capabilities + free AI assistant + phase-1 auth + P3 catalog)");
+
+/* 7. P5 Orders, Seller QR Receipt Privacy & Fulfilment Module */
+let stockA = 5;
+let confirmedCount = 0;
+const p5 = createOrdersQrService({
+  getProduct: (shopId, productId) => (shopId === "shopA" && productId === "p1" ? { cents: 8000, qty: stockA } : null),
+  reserveStock: (_s, _p, q) => {
+    if (stockA < q) return false;
+    stockA -= q;
+    return true;
+  },
+  releaseStock: (_s, _p, q) => { stockA += q; },
+  onPaymentConfirmed: () => { confirmedCount += 1; },
+});
+const buyer = { role: ROLES.CUSTOMER, userId: "cust-1" };
+assert.throws(() => p5.createOrder(ngoAdmin, { shopId: "shopA", productId: "p1", qty: 1 }), (err) => err.code === 403);
+assert.throws(() => p5.createOrder(buyer, { shopId: "shopA", productId: "p1", qty: 1, fulfilment: "delivery" }), (err) => err.code === 400);
+const ord1 = p5.createOrder(buyer, { shopId: "shopA", productId: "p1", qty: 2, idempotencyKey: "k1" });
+assert.equal(ord1.totalCents, 16000);
+assert.equal(stockA, 3);
+assert.equal(p5.createOrder(buyer, { shopId: "shopA", productId: "p1", qty: 2, idempotencyKey: "k1" }).orderId, ord1.orderId);
+assert.throws(() => p5.createOrder(buyer, { shopId: "shopA", productId: "p1", qty: 1, idempotencyKey: "k1" }), (err) => err.code === 409);
+assert.throws(() => p5.updateOrderStatus(sellerA, ord1.orderId, ORDER_STATUSES.COMPLETED), (err) => err.code === 409);
+p5.uploadReceipt(buyer, ord1.orderId, "receipt://private/1");
+assert.equal(p5.readReceipt(sellerA, ord1.orderId).receiptRef, "receipt://private/1");
+assert.throws(() => p5.readReceipt(sellerB, ord1.orderId), (err) => err.code === 403);
+assert.throws(() => p5.readReceipt(ngoAdmin, ord1.orderId), (err) => err.code === 403);
+assert.throws(() => p5.updateOrderStatus(sellerA, ord1.orderId, ORDER_STATUSES.READY_OR_DELIVERING), (err) => err.code === 409);
+p5.confirmPayment(sellerA, ord1.orderId);
+p5.confirmPayment(sellerA, ord1.orderId); // idempotent no-op
+assert.equal(confirmedCount, 1);
+assert.equal(p5.updateOrderStatus(sellerA, ord1.orderId, ORDER_STATUSES.COMPLETED).status, ORDER_STATUSES.COMPLETED);
+assert.throws(() => p5.updateOrderStatus(sellerA, ord1.orderId, ORDER_STATUSES.CANCELLED), (err) => err.code === 409);
+const ord2 = p5.createOrder(buyer, { shopId: "shopA", productId: "p1", qty: 1 });
+p5.updateOrderStatus(sellerA, ord2.orderId, ORDER_STATUSES.CANCELLED);
+assert.equal(stockA, 3);
+
+/* 8. P6 Seller Sales & Earnings Report Module */
+const p6Report = getSellerReport(sellerA, "shopA", {
+  orders: [
+    { orderId: "o1", shopId: "shopA", status: ORDER_STATUSES.SELLER_CONFIRMED, qty: 2, unitCentsSnapshot: 15000 },
+    { orderId: "o1", shopId: "shopA", status: ORDER_STATUSES.SELLER_CONFIRMED, qty: 2, unitCentsSnapshot: 15000 }, // duplicate ignored
+    { orderId: "o2", shopId: "shopA", status: ORDER_STATUSES.RECEIPT_UPLOADED, qty: 5, unitCentsSnapshot: 9900 }, // unconfirmed = HK$0
+    { orderId: "o3", shopId: "shopB", status: ORDER_STATUSES.COMPLETED, qty: 1, unitCentsSnapshot: 50000 }, // other shop ignored
+  ],
+  products: [
+    { productId: "p1", shopId: "shopA", name: "Low Item", qty: 2, sellBy: "2026-12-31" },
+    { productId: "p2", shopId: "shopA", name: "Healthy Item", qty: 10 },
+  ],
+  now: new Date("2026-12-28T00:00:00Z"),
+});
+assert.equal(p6Report.confirmedOrders, 1);
+assert.equal(p6Report.unitsSold, 2);
+assert.equal(p6Report.earningsCents, 30000);
+assert.equal(p6Report.lowStockAlerts.length, 1);
+assert.equal(p6Report.expiringSellByAlerts.length, 1);
+assert.throws(() => getSellerReport(ngoAdmin, "shopA", { orders: [], products: [] }), (err) => err.code === 403);
+assert.throws(() => getSellerReport(sellerB, "shopA", { orders: [], products: [] }), (err) => err.code === 403);
+
+/* 9. Storefront Category, Filter & Sort (Applies to Every Shop Page & All 16 Frames) */
+const sampleProducts = [
+  { id: "p1", name: "Clay Amulet", category: "Charms", cents: 24000, qty: 6, tags: ["handmade", "clay"] },
+  { id: "p2", name: "Indigo Candle", category: "Candles", cents: 18000, qty: 0, tags: ["soy", "indigo"] },
+  { id: "p3", name: "Ceramic Earrings", category: "Jewelry", cents: 19500, qty: 2, tags: ["handmade", "gift"] },
+  { id: "p4", name: "Beaded Strap", category: "Charms", cents: 12000, qty: 8, tags: ["bead", "charm"] },
+];
+const sampleSales = [
+  { product: "Ceramic Earrings", qty: 5 },
+  { product: "Clay Amulet", qty: 2 },
+];
+assert.deepEqual(
+  filterAndSortProducts(sampleProducts, { category: "Charms" }).map((p) => p.id),
+  ["p1", "p4"],
+);
+assert.deepEqual(
+  filterAndSortProducts(sampleProducts, { inStockOnly: true }).map((p) => p.id),
+  ["p1", "p3", "p4"],
+);
+assert.deepEqual(
+  filterAndSortProducts(sampleProducts, { query: "indigo" }).map((p) => p.id),
+  ["p2"],
+);
+assert.deepEqual(
+  filterAndSortProducts(sampleProducts, { sort: "price-asc" }).map((p) => p.id),
+  ["p4", "p2", "p3", "p1"],
+);
+assert.deepEqual(
+  filterAndSortProducts(sampleProducts, { sort: "price-desc" }).map((p) => p.id),
+  ["p1", "p3", "p2", "p4"],
+);
+assert.deepEqual(
+  filterAndSortProducts(sampleProducts, { sort: "hot", sales: sampleSales }).map((p) => p.id),
+  ["p3", "p1", "p4", "p2"],
+);
+assert.deepEqual(
+  filterAndSortProducts(sampleProducts, { sort: "hot", salesCounts: { "id:p4": 9 } }).map((p) => p.id),
+  ["p4", "p3", "p1", "p2"],
+);
+assert.deepEqual(
+  filterAndSortProducts([...sampleProducts, { id: "p5", name: "All-in-One Box", category: "All", cents: 30000, qty: 3 }], { category: "All" }).map((p) => p.id),
+  ["p5"],
+);
+
+/* 10. P1/P2/AI Launch Readiness, Role Normalization, Real URLs & Photo Search */
+assert.deepEqual(toContractActor({ id: "acc-owner1", role: "owner", shopId: "seller1" }), {
+  role: "seller",
+  userId: "acc-owner1",
+  shopId: "seller1",
+});
+assert.deepEqual(toContractActor({ id: "acc-ngo", role: "ngo", shopId: null }), {
+  role: "ngo_admin",
+  userId: "acc-ngo",
+  shopId: null,
+});
+assert.deepEqual(toContractActor(null), { role: "customer", userId: "guest", shopId: null });
+const custVis = getRoleVisibility(null);
+assert.equal(custVis.canSeeLiveStorefront, true);
+assert.equal(custVis.canSeeCustomerAi, true);
+assert.equal(custVis.canSeeStudioNav, false);
+assert.equal(custVis.canSeeSellerCopilot, false);
+assert.equal(custVis.canSeeStudioTools, false);
+assert.equal(custVis.canSeeNgoConsole, false);
+
+const sellerVis = getRoleVisibility({ role: "owner", shopId: "seller1" });
+assert.equal(sellerVis.canSeeStudioNav, true);
+assert.equal(sellerVis.canSeeSellerCopilot, true);
+assert.equal(sellerVis.canSeeNgoConsole, false);
+
+const ngoVis = getRoleVisibility({ role: "ngo" });
+assert.equal(ngoVis.canSeeNgoConsole, true);
+assert.equal(ngoVis.canSeeStudioNav, false);
+assert.equal(ngoVis.canSeeSellerCopilot, false);
+assert.equal(publicShopUrl("mudandcharm"), "#/shop/mudandcharm");
+
+const blockedShop = {
+  name: "New Shop",
+  slug: "newshop",
+  products: [{ id: "x1", name: "Out Item", cents: 1000, qty: 0 }],
+  design: { title: "New Shop", pickup: "", deliveryNote: "", paymentMethods: [] },
+};
+const blockedCheck = evaluatePublishReadiness(blockedShop);
+assert.equal(blockedCheck.ready, false);
+assert.equal(blockedCheck.missing.length, 3);
+
+const readyShop = {
+  name: "Clay Bench",
+  slug: "claybench",
+  products: [{ id: "x2", name: "Cup", cents: 12000, qty: 3 }],
+  design: { title: "Clay Bench", pickup: "Sat 11-18", deliveryNote: "2-day courier", paymentMethods: ["PayMe"], qrPhotoUrl: "data:image/png;base64,AA==" },
+};
+assert.equal(evaluatePublishReadiness(readyShop).ready, true);
+assert.deepEqual(extractPhotoSearchKeywords("IMG_2026_handmade_ceramic_mug.jpg"), ["handmade", "ceramic", "mug"]);
+assert.equal(classifyRgbToColorTag(255, 0, 0), "red");
+assert.equal(classifyRgbToColorTag(0, 0, 255), "blue");
+assert.equal(classifyRgbToColorTag(0, 200, 0), "green");
+assert.equal(classifyRgbToColorTag(255, 255, 0), "yellow");
+assert.equal(classifyRgbToColorTag(120, 60, 30), "brown");
+assert.equal(classifyRgbToColorTag(22, 22, 24), "black");
+assert.equal(classifyRgbToColorTag(245, 245, 245), "white");
+const visualRes = aiTools.visualSearch(buyer1, { detectedTags: ["blue", "canvas"] });
+assert.equal(visualRes.matches.length >= 1, true);
+
+console.log("shop-studio checks passed (helpers + 17 themes + 16 frames + 2-shop contract + AI capabilities + free AI assistant + phase-1 auth + P3 catalog + p5 orders-qr + p6 reports + storefront category/filter/sort + p1/p2/ai readiness)");

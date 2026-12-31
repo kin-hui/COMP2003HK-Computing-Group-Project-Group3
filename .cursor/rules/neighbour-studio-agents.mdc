@@ -43,9 +43,11 @@ Follow this as a standard practice so `git log --oneline` stays easy to read and
 - Do not use `innerHTML` with user-controlled strings; use `h()` / `textContent`.
 - Do not expose receipts, private orders, buyer lists, or seller earnings to NGO Admin.
 - Keep theme (`skin`) independent of frame (`frame`).
-- Follow `docs/AI-AGENT-READINESS.md`: use controlled `TAG_TAXONOMY` tags for product discovery and scoped capabilities in `contracts/ai-capabilities.js` (never DOM scraping). Every new feature must either register a tested capability or state `not agent-exposed` in its piece README. Seller AI tools bind to authenticated `actor.shopId` and never auto-publish or auto-confirm payments.
+- Follow `docs/AI-AGENT-READINESS.md`: **every product, stock item, and product/demo photo MUST carry structured `tags` and `photoTags` from `TAG_TAXONOMY` in `contracts/ai-capabilities.js`** (so Customer AI search, visual search, and Seller AI stock/theme insights work reliably without DOM scraping). Every new feature must either register a tested capability or state `not agent-exposed` in its piece README. Seller AI tools bind to authenticated `actor.shopId` and never auto-publish or auto-confirm payments.
+- Ensure every new or modified view fits cleanly across **mobile (360px–680px), tablet (768px–1024px), and PC desktop (1280px+)** with zero horizontal overflow and ~44px touch targets.
 - Keep the frontend zero-build (vanilla ES modules). Do not add secrets to client code.
 
 ## Integration
 
-Preserve immutable `shopId` as the business key. Slugs are public routes only. Unknown or removed `#/shop/<slug>` must Not Found — never fall back to another shop. Respect draft vs published isolation for live buyer routes.
+- Preserve immutable `shopId` as the business key. Slugs are public routes only. Unknown or removed `#/shop/<slug>` must Not Found — never fall back to another shop. Respect draft vs published isolation for live buyer routes.
+- **Clear integration comments & AI-readable exports (Mandatory):** Every exported function in `shop-studio/modules/*.js` MUST include a concise JSDoc comment with its piece tag (e.g., `// [P5 → P6/P7/AI]`), exact input/return JSON shape, error codes, and an `// AI-SCOPE: public-read | seller-scoped-read | not agent-exposed` tag. Return pure JSON-serializable objects keyed by `shopId`/`productId`/`orderId` using controlled `TAG_TAXONOMY` tags and stable `data-action`/`data-shop-id`/`data-product-id` UI hooks so Kenson's AI and host shell connect cleanly without DOM scraping.
