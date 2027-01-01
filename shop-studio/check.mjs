@@ -28,6 +28,7 @@ import { AI_CAPABILITIES, CAPABILITY_EFFECTS, createAiToolRunner } from "../cont
 import { parseCustomerIntent, parseSellerIntent, runHybridAssistant } from "./modules/ai-assistant.js";
 import { DEMO_ACCOUNTS, findDemoAccount } from "./modules/auth.js";
 import { createOrdersQrService } from "./modules/orders-qr.js";
+import { createNotificationService } from "./modules/notifications.js";
 import { getSellerReport } from "./modules/seller-reports.js";
 
 /* 1. Core studio helpers */
@@ -345,7 +346,135 @@ assert.equal(p6Report.expiringSellByAlerts.length, 1);
 assert.throws(() => getSellerReport(ngoAdmin, "shopA", { orders: [], products: [] }), (err) => err.code === 403);
 assert.throws(() => getSellerReport(sellerB, "shopA", { orders: [], products: [] }), (err) => err.code === 403);
 
-/* 9. Storefront Category, Filter & Sort (Applies to Every Shop Page & All 16 Frames) */
+/* 9. P7 Email + Registered Web Push Notification Contract */
+const notificationLog = new Map();
+const deliveredEmails = [];
+const deliveredPushes = [];
+let emailResponse = { ok: true, status: 200 };
+const notifications = createNotificationService({
+  notificationLog,
+  sendEmail: async (message) => {
+    deliveredEmails.push(message);
+    return emailResponse;
+  },
+  sendWebPush: async (message) => {
+    deliveredPushes.push(message);
+    return { ok: true, status: 200 };
+  },
+});
+const emailEvent = {
+  orderId: "NGO-1001",
+  shopId: "shopA",
+  transition: "seller_confirmed",
+  channel: "email",
+  recipientEmail: "buyer@example.com",
+  preferences: { email: true },
+};
+assert.deepEqual(await notifications.dispatchOrderNotification(emailEvent), {
+  key: "NGO-1001:seller_confirmed:email",
+  sent: true,
+  deduplicated: false,
+  retryable: false,
+});
+assert.deepEqual(deliveredEmails, [{
+  to: "buyer@example.com",
+  subject: "Your order has an update",
+  body: "There is an update for an order. Sign in to your shop account to view it.",
+}]);
+assert.deepEqual(await notifications.dispatchOrderNotification(emailEvent), {
+  key: "NGO-1001:seller_confirmed:email",
+  sent: false,
+  deduplicated: true,
+  retryable: false,
+});
+assert.equal(deliveredEmails.length, 1);
+assert.equal(JSON.stringify([...notificationLog.values()]).includes("buyer@example.com"), false);
+
+const pushEvent = {
+  orderId: "NGO-1001",
+  shopId: "shopA",
+  transition: "receipt_uploaded",
+  channel: "web_push",
+  pushSubscriptionId: "1dd608f2-c6a1-11e3-851d-000c2940e62c",
+  preferences: { webPush: true },
+};
+assert.deepEqual(await notifications.dispatchOrderNotification(pushEvent), {
+  key: "NGO-1001:receipt_uploaded:web_push",
+  sent: true,
+  deduplicated: false,
+  retryable: false,
+});
+assert.deepEqual(deliveredPushes, [{
+  subscriptionId: pushEvent.pushSubscriptionId,
+  title: "Your order has an update",
+  body: "A payment receipt was uploaded. Sign in to your shop account to review your order.",
+}]);
+assert.equal(
+  (await notifications.dispatchOrderNotification({ ...emailEvent, preferences: {} })).reason,
+  "consent_required",
+);
+assert.equal(
+  (await notifications.dispatchOrderNotification({ ...emailEvent, recipientEmail: "" })).reason,
+  "recipient_unavailable",
+);
+assert.equal(
+  (await notifications.dispatchOrderNotification({ ...pushEvent, pushSubscriptionId: "unregistered" })).reason,
+  "recipient_unavailable",
+);
+assert.equal(
+  (await notifications.dispatchOrderNotification({ ...emailEvent, channel: "sms" })).errorCode,
+  400,
+);
+assert.equal((await notifications.dispatchOrderNotification(null)).errorCode, 400);
+
+emailResponse = { ok: false, status: 429 };
+const retryEvent = { ...emailEvent, orderId: "NGO-1002" };
+assert.deepEqual(await notifications.dispatchOrderNotification(retryEvent), {
+  key: "NGO-1002:seller_confirmed:email",
+  sent: false,
+  deduplicated: false,
+  retryable: true,
+  errorCode: 429,
+});
+emailResponse = { ok: true, status: 200 };
+assert.deepEqual(await notifications.dispatchOrderNotification(retryEvent), {
+  key: "NGO-1002:seller_confirmed:email",
+  sent: true,
+  deduplicated: false,
+  retryable: false,
+});
+assert.equal(notificationLog.get("NGO-1002:seller_confirmed:email").retryCount, 2);
+
+emailResponse = { ok: false, status: 400 };
+const permanentFailureEvent = { ...emailEvent, orderId: "NGO-1003" };
+assert.equal(
+  (await notifications.dispatchOrderNotification(permanentFailureEvent)).retryable,
+  false,
+);
+assert.equal(
+  (await notifications.dispatchOrderNotification(permanentFailureEvent)).deduplicated,
+  true,
+);
+
+let finishSlowEmail;
+let slowEmailCalls = 0;
+const slowNotifications = createNotificationService({
+  sendEmail: () => {
+    slowEmailCalls += 1;
+    return new Promise((resolve) => {
+      finishSlowEmail = resolve;
+    });
+  },
+});
+const slowEvent = { ...emailEvent, orderId: "NGO-1004" };
+const slowFirst = slowNotifications.dispatchOrderNotification(slowEvent);
+const slowDuplicate = await slowNotifications.dispatchOrderNotification(slowEvent);
+assert.equal(slowDuplicate.deduplicated, true);
+finishSlowEmail({ ok: true, status: 200 });
+assert.equal((await slowFirst).sent, true);
+assert.equal(slowEmailCalls, 1);
+
+/* 10. Storefront Category, Filter & Sort (Applies to Every Shop Page & All 16 Frames) */
 const sampleProducts = [
   { id: "p1", name: "Clay Amulet", category: "Charms", cents: 24000, qty: 6, tags: ["handmade", "clay"] },
   { id: "p2", name: "Indigo Candle", category: "Candles", cents: 18000, qty: 0, tags: ["soy", "indigo"] },
@@ -389,7 +518,7 @@ assert.deepEqual(
   ["p5"],
 );
 
-/* 10. P1/P2/AI Launch Readiness, Role Normalization, Real URLs & Photo Search */
+/* 11. P1/P2/AI Launch Readiness, Role Normalization, Real URLs & Photo Search */
 assert.deepEqual(toContractActor({ id: "acc-owner1", role: "owner", shopId: "seller1" }), {
   role: "seller",
   userId: "acc-owner1",
@@ -424,4 +553,4 @@ assert.deepEqual(extractPhotoSearchKeywords("IMG_2026_handmade_ceramic_mug.jpg")
 const visualRes = aiTools.visualSearch(buyer1, { detectedTags: ["blue", "canvas"] });
 assert.equal(visualRes.matches.length >= 1, true);
 
-console.log("shop-studio checks passed (helpers + 17 themes + 16 frames + 2-shop contract + AI capabilities + free AI assistant + phase-1 auth + p5 orders-qr + p6 reports + storefront category/filter/sort + p1/p2/ai readiness)");
+console.log("shop-studio checks passed (helpers + 17 themes + 16 frames + 2-shop contract + AI capabilities + free AI assistant + phase-1 auth + p5 orders-qr + p6 reports + p7 notifications + storefront category/filter/sort + p1/p2/ai readiness)");
