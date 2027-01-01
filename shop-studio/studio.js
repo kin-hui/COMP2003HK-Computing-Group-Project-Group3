@@ -858,6 +858,30 @@ const state = {
   aiOpen: false,
   shopAiByShop: {},
   cartsByShop: loadPersistedCarts(),
+  storeRequests: [
+    {
+      id: "req-kilnandcup",
+      name: "Kiln & Cup Studio",
+      slug: "kilnandcup",
+      niche: "mugs",
+      applicantName: "May Lam",
+      applicantEmail: "may@kilnandcup.hk",
+      note: "Small-batch Sheung Wan stoneware mugs, drippers & teaware.",
+      submittedAt: "2026-12-30",
+      status: "pending",
+    },
+    {
+      id: "req-trailharvest",
+      name: "Trail & Harvest",
+      slug: "trailharvest",
+      niche: "fruit",
+      applicantName: "Ken Chan",
+      applicantEmail: "ken@trailharvest.hk",
+      note: "Yuen Long local orchard fruit, farm produce & outdoor packs.",
+      submittedAt: "2026-12-31",
+      status: "pending",
+    },
+  ],
   aiMode: "customer",
   aiBusy: false,
   sessionEpoch: 0,
@@ -947,6 +971,7 @@ function persistState() {
   const ok = savePersistedStudio({
     session: state.session,
     shops: state.shops,
+    storeRequests: state.storeRequests,
     seededDemoCraft: state.seededDemoCraft,
   });
   state.storageWarning = ok
@@ -995,10 +1020,15 @@ function hydrateState() {
       }
     }
   }
+  if (Array.isArray(saved.storeRequests)) {
+    state.storeRequests = saved.storeRequests;
+  }
   if (saved.session && saved.session.id) {
     const acc = findDemoAccount(saved.session.id);
     if (acc) {
       applyAccountSession(acc, { keepView: false });
+    } else if (saved.session.role === "owner" && saved.session.shopId && state.shops[saved.session.shopId]) {
+      applyAccountSession(saved.session, { keepView: false });
     }
   }
 }
@@ -1175,9 +1205,22 @@ function current() {
   return state.shops[state.active];
 }
 
+const SLUG_ALIASES = {
+  clothsell: "clothysell",
+  clothy: "clothysell",
+  "clothy-and-oak": "clothysell",
+  mudcharm: "mudandcharm",
+  "mud-and-charm": "mudandcharm",
+};
+
+function resolveCanonicalSlug(slug) {
+  const clean = String(slug || "").split(/[?#]/)[0].trim().replace(/^\/+|\/+$/g, "").toLowerCase();
+  return SLUG_ALIASES[clean] || clean;
+}
+
 function findPublishedBySlug(slug) {
   if (typeof slug !== "string" || !slug) return null;
-  const cleanSlug = slug.trim().toLowerCase();
+  const cleanSlug = resolveCanonicalSlug(slug);
   for (const shop of Object.values(state.shops)) {
     if (shop.published && shop.published.slug === cleanSlug) return shop.published;
   }
@@ -3498,29 +3541,113 @@ function paintSessionBar() {
 
 function paintDemoSwitcher() {
   const label = document.querySelector("#demo-switcher-label");
+  const pop = document.querySelector("#demo-pop");
   if (!label) return;
   const actor = toContractActor(state.session);
-  let activeMode = "guest";
+  const allShops = Object.values(state.shops).filter(Boolean);
+  const publishedShops = allShops.filter((s) => Boolean(s.published));
+  const pendingReqs = (state.storeRequests || []).filter((r) => r.status === "pending");
+
   let badge = "View: Customer";
-  if (state.session) {
-    if (actor.role === ROLES.CUSTOMER) {
-      activeMode = "customer";
-      badge = "View: Customer";
-    } else if (actor.role === ROLES.NGO_ADMIN) {
-      activeMode = "ngo";
-      badge = "View: NGO Admin";
-    } else if (actor.role === ROLES.SELLER && actor.shopId === "demo-craft") {
-      activeMode = "owner-mud";
-      badge = "View: Mud & Charm";
-    } else if (actor.role === ROLES.SELLER) {
-      activeMode = "owner-clothy";
-      badge = "View: Shop Owner";
-    }
+  const isCustomer = !state.session || actor.role === ROLES.CUSTOMER;
+  const isSignedCustomer = Boolean(state.session && actor.role === ROLES.CUSTOMER);
+  const isOwner = Boolean(state.session && actor.role === ROLES.SELLER);
+  const isAdmin = Boolean(state.session && actor.role === ROLES.NGO_ADMIN);
+
+  if (isAdmin) {
+    badge = "View: Admin";
+  } else if (isOwner) {
+    const owned = state.shops[actor.shopId];
+    badge = owned ? `View: Owner · ${owned.name}` : "View: Shop Owner";
+  } else if (isSignedCustomer) {
+    badge = "View: Customer (Signed in)";
+  } else {
+    badge = "View: Customer";
   }
   label.textContent = `${badge} ▾`;
-  document.querySelectorAll('[data-action="demo-switch"]').forEach((btn) => {
-    btn.setAttribute("aria-current", btn.dataset.demoMode === activeMode ? "true" : "false");
-  });
+
+  if (!pop) return;
+  pop.replaceChildren(
+    // Section 1: Customer View -> pick Guest / Signed-in + pick any available published store
+    h("div", { class: "demo-section" }, [
+      h("p", { class: "a11y-label" }, ["1. Customer View"]),
+      h("div", { class: "demo-sub-toggle" }, [
+        h("button", {
+          type: "button",
+          class: "chip",
+          "aria-pressed": String(isCustomer && !isSignedCustomer),
+          "data-action": "demo-switch",
+          "data-demo-mode": "guest",
+        }, ["Guest"]),
+        h("button", {
+          type: "button",
+          class: "chip",
+          "aria-pressed": String(isSignedCustomer),
+          "data-action": "demo-switch",
+          "data-demo-mode": "customer",
+        }, ["Signed in (Alex)"]),
+      ]),
+      h("p", { class: "demo-section-hint" }, ["Select an available store to shop:"]),
+      h("div", { class: "demo-store-list" }, publishedShops.length
+        ? publishedShops.map((shop) => {
+            const slug = shop.published.slug;
+            const active = isCustomer && state.view === "live-shop" && resolveCanonicalSlug(state.liveSlug) === slug;
+            return h("button", {
+              type: "button",
+              class: "demo-role-btn",
+              "aria-current": active ? "true" : "false",
+              "data-action": "demo-switch-customer-shop",
+              "data-slug": slug,
+            }, [
+              h("strong", {}, [shop.published.design?.title || shop.name]),
+              h("span", {}, [`/${slug} · ${shop.published.products?.length || 0} items`]),
+            ]);
+          })
+        : [h("span", { class: "slot-meta" }, ["No published stores yet."])]),
+    ]),
+
+    h("hr", { class: "a11y-sep" }),
+
+    // Section 2: Shop Owner View -> pick any store to customize & publish
+    h("div", { class: "demo-section" }, [
+      h("p", { class: "a11y-label" }, ["2. Shop Owner View"]),
+      h("p", { class: "demo-section-hint" }, ["Select a store to customize & publish:"]),
+      h("div", { class: "demo-store-list" }, allShops.map((shop) => {
+        const active = isOwner && actor.shopId === shop.id;
+        return h("button", {
+          type: "button",
+          class: "demo-role-btn",
+          "aria-current": active ? "true" : "false",
+          "data-action": "demo-switch-owner-shop",
+          "data-shop-id": shop.id,
+        }, [
+          h("strong", {}, [shop.name]),
+          h("span", {}, [`/${shop.slug} · ${shop.published ? "Published" : "Draft"} · Customize & publish`]),
+        ]);
+      })),
+    ]),
+
+    h("hr", { class: "a11y-sep" }),
+
+    // Section 3: Admin View -> directory & approve new store requests
+    h("div", { class: "demo-section" }, [
+      h("p", { class: "a11y-label" }, ["3. Admin View"]),
+      h("button", {
+        type: "button",
+        class: "demo-role-btn",
+        "aria-current": isAdmin ? "true" : "false",
+        "data-action": "demo-switch",
+        "data-demo-mode": "ngo",
+      }, [
+        h("strong", {}, [
+          pendingReqs.length
+            ? `2003 NGO Admin (${pendingReqs.length} pending)`
+            : "2003 NGO Admin",
+        ]),
+        h("span", {}, ["Inspect store list & approve new store requests"]),
+      ]),
+    ]),
+  );
 }
 
 function paintNav() {
@@ -4868,37 +4995,69 @@ function liveShopView() {
 
 function ngoView() {
   const shops = Object.values(state.shops);
+  const pendingReqs = (state.storeRequests || []).filter((r) => r.status === "pending");
   return h("div", { class: "ops-page" }, [
     h("div", { class: "workbench-head" }, [
       h("div", {}, [
-        h("span", { class: "frame-badge" }, ["NGO Platform Console"]),
-        h("h1", { tabindex: "-1" }, ["Partner Shop Accounts & Sub-pages"]),
-        h("p", { class: "note" }, ["2003 NGO provisions and removes shop accounts under mainsite.com/<slug>. Zero funds pass through the NGO."]),
+        h("span", { class: "frame-badge" }, ["Admin Console"]),
+        h("h1", { tabindex: "-1" }, ["Stores & New Store Requests"]),
+        h("p", { class: "note" }, ["Review active partner stores, approve or reject new store applications, and manage store accounts."]),
       ]),
     ]),
     h("div", { class: "ngo-metrics" }, [
       h("div", { class: "metric-card" }, [
         h("span", { class: "tpl-kicker" }, ["Active Partner Shops"]),
         h("strong", { class: "metric-val num" }, [String(shops.length)]),
-        h("span", { class: "slot-meta" }, ["/clothysell · /trailharvest · /kilnandcup · /noirform"]),
+        h("span", { class: "slot-meta" }, [shops.map((s) => `/${s.slug}`).join(" · ")]),
       ]),
       h("div", { class: "metric-card" }, [
-        h("span", { class: "tpl-kicker" }, ["Theme System"]),
-        h("strong", { class: "metric-val" }, ["2-Axis (11 Kits)"]),
-        h("span", { class: "slot-meta" }, ["4 Layouts + 7 Moods"]),
+        h("span", { class: "tpl-kicker" }, ["Pending Store Requests"]),
+        h("strong", { class: "metric-val num" }, [String(pendingReqs.length)]),
+        h("span", { class: "slot-meta" }, [pendingReqs.length ? "Ready for admin approval" : "All applications reviewed"]),
       ]),
       h("div", { class: "metric-card" }, [
-        h("span", { class: "tpl-kicker" }, ["NGO Funds Held"]),
-        h("strong", { class: "metric-val num" }, ["HK$0.00"]),
-        h("span", { class: "slot-meta" }, ["Direct seller QR settlement"]),
+        h("span", { class: "tpl-kicker" }, ["Published Storefronts"]),
+        h("strong", { class: "metric-val num" }, [String(shops.filter((s) => Boolean(s.published)).length)]),
+        h("span", { class: "slot-meta" }, ["Visible in Customer View"]),
       ]),
     ]),
     h("div", { class: "ops-grid" }, [
       h("div", { class: "ops-card" }, [
+        h("div", { class: "ops-card-head" }, [
+          h("h2", {}, ["New Store Requests"]),
+          h("span", { class: "slot-meta" }, [`${pendingReqs.length} pending`]),
+        ]),
+        pendingReqs.length
+          ? h("ul", { class: "rows" }, pendingReqs.map((req) => h("li", { class: "req-card-row" }, [
+              h("div", { class: "row-main" }, [
+                h("strong", {}, [`${req.name} (/${req.slug})`]),
+                h("span", { class: "slot-meta" }, [`Applicant: ${req.applicantName} · ${req.applicantEmail} · ${req.submittedAt}`]),
+                h("span", { class: "slot-meta" }, [req.note]),
+              ]),
+              h("div", { class: "actions" }, [
+                h("button", {
+                  type: "button",
+                  class: "primary",
+                  "data-action": "approve-store-request",
+                  "data-id": req.id,
+                }, ["Approve"]),
+                h("button", {
+                  type: "button",
+                  class: "chip",
+                  "data-action": "reject-store-request",
+                  "data-id": req.id,
+                }, ["Reject"]),
+              ]),
+            ])))
+          : h("div", { class: "empty-ops-box" }, [
+              h("p", {}, ["No pending store requests right now."]),
+            ]),
+      ]),
+      h("div", { class: "ops-card" }, [
         h("h2", {}, ["Partner Shop Directory"]),
         h("ul", { class: "rows" }, shops.map((shop) => h("li", {}, [
           h("form", { class: "rename", "data-shop": shop.id }, [
-            h("label", { for: `name-${shop.id}` }, [`mainsite.com/${shop.slug} (${shop.status})`]),
+            h("label", { for: `name-${shop.id}` }, [`/${shop.slug} (${shop.published ? "published" : "draft"})`]),
             h("div", { class: "rename-row" }, [
               h("input", { id: `name-${shop.id}`, value: shop.name, maxlength: "60" }),
               h("button", { type: "submit" }, ["Rename"]),
@@ -6459,6 +6618,101 @@ function onAction(event) {
     if (typeof window !== "undefined" && typeof window.openProductDetail === "function" && shopId && productId) {
       window.openProductDetail(shopId, productId);
     }
+    return;
+  }
+
+  if (action === "demo-switch-customer-shop") {
+    const slug = resolveCanonicalSlug(button.dataset.slug || "clothysell");
+    const demoMenu = document.querySelector("#demo-switcher");
+    if (demoMenu) demoMenu.open = false;
+    const prodDlg = document.querySelector("#product-dialog");
+    if (prodDlg && prodDlg.open) prodDlg.close();
+    closeInspect();
+    stopReadAloud();
+    state.aiOpen = false;
+    state.previewShop = null;
+    // Stay signed-in customer if already signed in as customer; otherwise switch to Guest customer
+    if (state.session && toContractActor(state.session).role !== ROLES.CUSTOMER) {
+      state.session = null;
+      state.role = "guest";
+      resetSessionTransientState();
+    }
+    state.aiMode = "customer";
+    state.tplTab = "storefront";
+    resetShopBrowseFilters();
+    resetStoreCat();
+    state.liveSlug = slug;
+    state.view = "live-shop";
+    syncHash();
+    say(`Viewing /${slug} as Customer.`);
+    render();
+    return;
+  }
+
+  if (action === "demo-switch-owner-shop") {
+    const shopId = button.dataset.shopId || "";
+    const demoMenu = document.querySelector("#demo-switcher");
+    if (demoMenu) demoMenu.open = false;
+    const prodDlg = document.querySelector("#product-dialog");
+    if (prodDlg && prodDlg.open) prodDlg.close();
+    closeInspect();
+    stopReadAloud();
+    const shop = state.shops[shopId];
+    if (!shop) {
+      say("That store is no longer available.");
+      render();
+      return;
+    }
+    const existingAcc = findDemoAccount(shop.ownerEmail || "");
+    const ownerAccount = existingAcc || {
+      id: `acc-owner-${shop.id}`,
+      email: shop.ownerEmail || `owner@${shop.slug}.hk`,
+      role: "owner",
+      shopId: shop.id,
+      displayName: `${shop.name} Owner`,
+      badge: "Shop Owner",
+    };
+    applyAccountSession(ownerAccount, { keepView: false });
+    state.active = shop.id;
+    state.aiOpen = false;
+    state.previewShop = null;
+    state.tplTab = "storefront";
+    state.view = shop.onboarded ? "home" : "onboarding";
+    syncHash();
+    say(`Switched to Shop Owner studio for ${shop.name}. Customize theme, layout, or products and click Publish.`);
+    render();
+    return;
+  }
+
+  if (action === "approve-store-request") {
+    const req = (state.storeRequests || []).find((r) => r.id === id && r.status === "pending");
+    if (!req) return;
+    req.status = "approved";
+    const newId = `shop-${req.slug}`;
+    if (!state.shops[newId]) {
+      const seedShop = shopSeedFromNiche(newId, req.niche || "clothing", "bloom", "split-left", "published");
+      seedShop.name = req.name;
+      seedShop.slug = req.slug;
+      seedShop.onboarded = true;
+      seedShop.ownerEmail = req.applicantEmail;
+      seedShop.design.title = req.name;
+      seedShop.design.story = req.note;
+      seedShop.design.qrPhotoUrl = demoSellerQrDataUrl(`${req.name} PayMe / FPS`);
+      seedShop.published = snapshotPublished(seedShop);
+      state.shops[newId] = seedShop;
+      sharedStore.publishShop({ ...seedShop.published, shopId: seedShop.id, slug: seedShop.slug });
+    }
+    say(`Approved ${req.name} (/${req.slug}). Now available in both Customer View and Shop Owner View!`);
+    render();
+    return;
+  }
+
+  if (action === "reject-store-request") {
+    const req = (state.storeRequests || []).find((r) => r.id === id && r.status === "pending");
+    if (!req) return;
+    req.status = "rejected";
+    say(`Rejected store request for ${req.name}.`);
+    render();
     return;
   }
 
