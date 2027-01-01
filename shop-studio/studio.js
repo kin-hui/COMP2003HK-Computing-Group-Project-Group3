@@ -893,6 +893,9 @@ const state = {
   shopFocusProductId: "",
   shopInStockOnly: false,
   shopSort: "featured",
+  productDetailShopId: "",
+  productDetailProductId: "",
+  productDetailQty: 1,
   aiMessages: [
     {
       role: "assistant",
@@ -1327,6 +1330,68 @@ function defaultPhotoFor(shop) {
   return seed.products[shop.products.length % seed.products.length].photo;
 }
 
+function cartQtyInt(raw, fallback = 1) {
+  const qty = Number(raw);
+  if (!Number.isInteger(qty)) return fallback;
+  return qty;
+}
+
+function productCartStock(product) {
+  const stock = Number(product?.qty);
+  return Number.isInteger(stock) && stock > 0 ? stock : 0;
+}
+
+function productCartAvailability(product) {
+  const expired = isSellByExpired(product?.sellBy);
+  const stock = productCartStock(product);
+  const canAdd = stock > 0 && !expired;
+  return {
+    expired,
+    stock,
+    canAdd,
+    addLabel: expired ? "Past sell-by" : stock <= 0 ? "Sold out" : "Add to cart",
+    stockLabel: expired
+      ? "Past sell-by"
+      : stock <= 0
+        ? "Sold out"
+        : stock <= 2
+          ? `Only ${stock} left`
+          : `${stock} in stock`,
+  };
+}
+
+function findShopProduct(shop, productId) {
+  return (shop?.products || []).find((p) => String(p.productId || p.id) === String(productId)) || null;
+}
+
+/** Pure cart-add rules used by the storefront cart and check.mjs. */
+export function decideCartAdd(product, currentQty, delta = 1) {
+  if (!product) return { ok: false, error: "Item not found in this shop." };
+  if (isSellByExpired(product.sellBy)) return { ok: false, error: "This item is past its sell-by date." };
+  const stock = productCartStock(product);
+  if (stock <= 0) return { ok: false, error: "Currently sold out." };
+  const addQty = cartQtyInt(delta, NaN);
+  if (!Number.isInteger(addQty) || addQty <= 0) return { ok: false, error: "Choose a whole quantity of 1 or more." };
+  const have = Number.isInteger(currentQty) && currentQty > 0 ? currentQty : 0;
+  if (have + addQty > stock) {
+    return { ok: false, error: `Only ${stock} in stock for ${product.name}.` };
+  }
+  return { ok: true, qty: have + addQty, stock };
+}
+
+/** Pure cart quantity rules used by the storefront cart and check.mjs. */
+export function decideCartQty(product, nextQty) {
+  const qty = cartQtyInt(nextQty, NaN);
+  if (!Number.isInteger(qty)) return { ok: false, error: "Choose a whole quantity." };
+  if (qty <= 0) return { ok: true, qty: 0, remove: true };
+  if (!product) return { ok: false, error: "Item not found in this shop.", remove: true };
+  if (isSellByExpired(product.sellBy)) return { ok: false, error: "This item is past its sell-by date." };
+  const stock = productCartStock(product);
+  if (stock <= 0) return { ok: false, error: "Currently sold out." };
+  if (qty > stock) return { ok: false, error: `Only ${stock} in stock for ${product.name}.`, qty: stock };
+  return { ok: true, qty, stock };
+}
+
 function getShopCartKey(shopOrId) {
   if (typeof shopOrId === "string") return shopOrId.trim() || "default";
   return String(shopOrId?.shopId || shopOrId?.id || shopOrId?.slug || "default");
@@ -1354,12 +1419,14 @@ function getShopCart(shop) {
       .filter((it) => byId.has(String(it.productId)))
       .map((it) => {
         const prod = byId.get(String(it.productId));
-        const maxQty = Math.max(0, Number(prod.qty || 0));
+        const maxQty = productCartStock(prod);
         const expired = isSellByExpired(prod.sellBy);
-        const qty = maxQty > 0 ? Math.min(Math.max(1, Number(it.qty || 1)), maxQty) : 0;
+        const requested = cartQtyInt(it.qty, 1);
+        const qty = requested > 0 ? requested : 1;
+        const capped = maxQty > 0 ? Math.min(qty, maxQty) : qty;
         return {
           productId: String(it.productId),
-          qty: qty > 0 ? qty : 1,
+          qty: capped,
           selected: maxQty > 0 && !expired ? it.selected !== false : false,
         };
       });
@@ -1369,46 +1436,71 @@ function getShopCart(shop) {
 
 function getShopCartCount(shop) {
   const cart = getShopCart(shop);
-  return cart.items.reduce((sum, it) => sum + Math.max(0, Number(it.qty || 0)), 0);
+  return cart.items.reduce((sum, it) => sum + Math.max(0, cartQtyInt(it.qty, 0)), 0);
 }
 
 function addToShopCart(shop, productId, delta = 1) {
   if (!shop || !productId) return { ok: false, error: "Item not found." };
-  const prod = (shop.products || []).find((p) => String(p.productId || p.id) === String(productId));
-  if (!prod) return { ok: false, error: "Item not found in this shop." };
-  if (isSellByExpired(prod.sellBy)) return { ok: false, error: "This item is past its sell-by date." };
-  const stock = Math.max(0, Number(prod.qty || 0));
-  if (stock <= 0) return { ok: false, error: "Currently sold out." };
+  const prod = findShopProduct(shop, productId);
   const cart = getShopCart(shop);
   const existing = cart.items.find((it) => String(it.productId) === String(productId));
+  const decision = decideCartAdd(prod, existing ? existing.qty : 0, delta);
+  if (!decision.ok) return decision;
   if (existing) {
-    if (existing.qty >= stock) {
-      return { ok: false, error: `Only ${stock} in stock for ${prod.name}.` };
-    }
-    existing.qty = Math.min(stock, existing.qty + delta);
+    existing.qty = decision.qty;
     existing.selected = true;
   } else {
-    cart.items.push({ productId: String(productId), qty: Math.min(stock, Math.max(1, delta)), selected: true });
+    cart.items.push({ productId: String(prod.productId || prod.id || productId), qty: decision.qty, selected: true });
   }
   cart.lastOrder = null;
   savePersistedCarts(state.cartsByShop);
-  return { ok: true, productName: prod.name, totalCount: getShopCartCount(shop) };
+  return { ok: true, productName: prod.name, totalCount: getShopCartCount(shop), qty: decision.qty };
+}
+
+function syncPublishedShopSnapshot(shop) {
+  if (!shop?.published) return;
+  sharedStore.publishShop({
+    ...shop.published,
+    shopId: shop.published.shopId || shop.id,
+    slug: shop.published.slug || shop.slug,
+  });
+}
+
+function rollbackShopCartReservation(ownerShop, targetShop, reserved) {
+  for (const prev of reserved) {
+    releaseStockOnShop(targetShop, prev.productId, prev.qty);
+    if (ownerShop && ownerShop !== targetShop && Array.isArray(ownerShop.products)) {
+      const liveProd = (targetShop.products || []).find((p) => String(p.productId || p.id) === String(prev.productId));
+      const draftProd = ownerShop.products.find((p) => String(p.productId || p.id) === String(prev.productId));
+      if (draftProd && liveProd) draftProd.qty = liveProd.qty;
+    }
+  }
 }
 
 function setShopCartQty(shop, productId, nextQty) {
   const cart = getShopCart(shop);
-  const prod = (shop?.products || []).find((p) => String(p.productId || p.id) === String(productId));
-  const stock = Math.max(0, Number(prod?.qty || 0));
-  if (nextQty <= 0) {
+  const prod = findShopProduct(shop, productId);
+  const row = cart.items.find((it) => String(it.productId) === String(productId));
+  const decision = decideCartQty(prod, nextQty);
+  if (decision.remove || nextQty <= 0) {
     cart.items = cart.items.filter((it) => String(it.productId) !== String(productId));
-  } else {
-    const row = cart.items.find((it) => String(it.productId) === String(productId));
-    if (row) {
-      row.qty = stock > 0 ? Math.min(stock, nextQty) : nextQty;
-    }
+    if (cart.items.length === 0) cart.checkoutStep = "cart";
+    savePersistedCarts(state.cartsByShop);
+    return { ok: true, removed: true };
   }
+  if (!row) {
+    savePersistedCarts(state.cartsByShop);
+    return { ok: false, error: "Item is not in this shopping cart." };
+  }
+  if (!decision.ok) {
+    if (Number.isInteger(decision.qty) && decision.qty > 0) row.qty = decision.qty;
+    savePersistedCarts(state.cartsByShop);
+    return decision;
+  }
+  row.qty = decision.qty;
   if (cart.items.length === 0) cart.checkoutStep = "cart";
   savePersistedCarts(state.cartsByShop);
+  return { ok: true, qty: row.qty };
 }
 
 function placeShopCartOrder(shop) {
@@ -1416,6 +1508,11 @@ function placeShopCartOrder(shop) {
   const byId = new Map((shop.products || []).map((p) => [String(p.productId || p.id), p]));
   const selectedRows = cart.items.filter((it) => it.selected && byId.has(String(it.productId)));
   if (!selectedRows.length) return { ok: false, error: "Select at least one in-stock item to checkout." };
+  for (const row of selectedRows) {
+    const prod = byId.get(String(row.productId));
+    const decision = decideCartQty(prod, row.qty);
+    if (!decision.ok) return { ok: false, error: decision.error || "One or more items cannot be checked out." };
+  }
   if (cart.fulfilment === "delivery" && !String(cart.deliveryAddress || "").trim()) {
     return { ok: false, error: "Please enter your delivery address." };
   }
@@ -1448,49 +1545,69 @@ function placeShopCartOrder(shop) {
       if (draftProd) draftProd.qty = res.remainingQty;
     }
   }
-  if (ownerShop.published) sharedStore.savePublished(ownerShop.published);
+  try {
+    if (ownerShop.published) syncPublishedShopSnapshot(ownerShop);
 
-  const subtotalCents = lineItems.reduce((s, l) => s + l.lineCents, 0);
-  const shippingCents = cart.fulfilment === "delivery" ? Number(shop.design?.deliveryFeeCents || 0) : 0;
-  const totalCents = subtotalCents + shippingCents;
-  const methods = (shop.design?.paymentMethods || []).length ? shop.design.paymentMethods : ["PayMe", "FPS", "AlipayHK"];
-  const method = cart.payMethod && methods.includes(cart.payMethod) ? cart.payMethod : methods[0];
-  const orderId = `ord-${Date.now().toString(36)}`;
-  const ref = `NGO-${Math.floor(1000 + Math.random() * 9000)}`;
-  const receiptInput = typeof document !== "undefined" ? document.querySelector(`#cart-receipt-${getShopCartKey(shop)}`) : null;
-  const hasReceipt = Boolean(receiptInput && receiptInput.files && receiptInput.files.length > 0);
-  const orderRecord = {
-    id: orderId,
-    ref,
-    shopId: getShopCartKey(shop),
-    shopName: shop.design?.title || shop.name,
-    product: lineItems.map((l) => `${l.qty}× ${l.name}`).join(", "),
-    items: lineItems,
-    qty: lineItems.reduce((s, l) => s + l.qty, 0),
-    cents: totalCents,
-    subtotalCents,
-    shippingCents,
-    method,
-    fulfilment: cart.fulfilment === "delivery" ? `Seller Delivery (${cart.deliveryAddress.trim()})` : `Free Pickup (${shop.design?.pickup || "Neighbourhood pickup"})`,
-    buyerName: cart.buyerName?.trim() || state.session?.displayName || "Guest Customer",
-    buyerContact: resolvedContact,
-    status: hasReceipt ? ORDER_STATUSES.RECEIPT_UPLOADED : ORDER_STATUSES.UNPAID,
-    createdAt: new Date().toISOString(),
-  };
-  if (ownerShop && Array.isArray(ownerShop.pendingOrders)) {
-    ownerShop.pendingOrders.unshift(orderRecord);
+    const subtotalCents = lineItems.reduce((s, l) => s + l.lineCents, 0);
+    const shippingCents = cart.fulfilment === "delivery" ? Number(shop.design?.deliveryFeeCents || 0) : 0;
+    const totalCents = subtotalCents + shippingCents;
+    const methods = (shop.design?.paymentMethods || []).length ? shop.design.paymentMethods : ["PayMe", "FPS", "AlipayHK"];
+    const method = cart.payMethod && methods.includes(cart.payMethod) ? cart.payMethod : methods[0];
+    const orderId = `ord-${Date.now().toString(36)}`;
+    const ref = `NGO-${Math.floor(1000 + Math.random() * 9000)}`;
+    const receiptInput = typeof document !== "undefined" ? document.querySelector(`#cart-receipt-${getShopCartKey(shop)}`) : null;
+    const hasReceipt = Boolean(receiptInput && receiptInput.files && receiptInput.files.length > 0);
+    const buyerId = String(state.session?.id || state.session?.userId || ensureGuestCustomerSession().userId);
+    const orderRecord = {
+      id: orderId,
+      orderId,
+      ref,
+      shopId: getShopCartKey(shop),
+      shopName: shop.design?.title || shop.name,
+      product: lineItems.map((l) => `${l.qty}× ${l.name}`).join(", "),
+      items: lineItems,
+      qty: lineItems.reduce((s, l) => s + l.qty, 0),
+      cents: totalCents,
+      totalCents,
+      subtotalCents,
+      merchandiseSubtotalCents: subtotalCents,
+      shippingCents,
+      deliveryFeeCents: shippingCents,
+      method,
+      fulfilment: cart.fulfilment === "delivery" ? "delivery" : "pickup",
+      fulfilmentNote: cart.fulfilment === "delivery" ? `Seller Delivery (${cart.deliveryAddress.trim()})` : `Free Pickup (${shop.design?.pickup || "Neighbourhood pickup"})`,
+      deliveryAddress: cart.fulfilment === "delivery" ? String(cart.deliveryAddress || "").trim() : "",
+      buyerId,
+      buyerName: cart.buyerName?.trim() || state.session?.displayName || "Guest Customer",
+      buyerContact: resolvedContact,
+      status: hasReceipt ? ORDER_STATUSES.RECEIPT_UPLOADED : ORDER_STATUSES.UNPAID,
+      createdAt: new Date().toISOString(),
+    };
+    if (ownerShop && Array.isArray(ownerShop.pendingOrders)) {
+      ownerShop.pendingOrders.unshift(orderRecord);
+    }
+    if (ownerShop) {
+      if (!Array.isArray(ownerShop.orders)) ownerShop.orders = [];
+      ownerShop.orders.unshift(orderRecord);
+    }
+    const trackingToken = createOrderTrackingToken(orderTrackingTokens, orderRecord);
+    const checkedOutIds = new Set(selectedRows.map((r) => String(r.productId)));
+    cart.items = cart.items.filter((it) => !checkedOutIds.has(String(it.productId)));
+    cart.checkoutStep = "cart";
+    cart.lastOrder = { ...orderRecord, trackingToken };
+    savePersistedCarts(state.cartsByShop);
+    persistState();
+    return { ok: true, order: cart.lastOrder };
+  } catch {
+    rollbackShopCartReservation(ownerShop, targetShop, reserved);
+    try {
+      if (ownerShop.published) syncPublishedShopSnapshot(ownerShop);
+    } catch {
+      // Keep the restored in-memory stock even if the published snapshot cannot be rewritten.
+    }
+    persistState();
+    return { ok: false, error: "Could not place this order. Stock was restored. Please try again." };
   }
-  if (ownerShop) {
-    if (!Array.isArray(ownerShop.orders)) ownerShop.orders = [];
-    ownerShop.orders.unshift(orderRecord);
-  }
-  const trackingToken = createOrderTrackingToken(orderTrackingTokens, orderRecord);
-  const checkedOutIds = new Set(selectedRows.map((r) => String(r.productId)));
-  cart.items = cart.items.filter((it) => !checkedOutIds.has(String(it.productId)));
-  cart.checkoutStep = "cart";
-  cart.lastOrder = { ...orderRecord, trackingToken };
-  savePersistedCarts(state.cartsByShop);
-  return { ok: true, order: cart.lastOrder };
 }
 
 function tplSubnav(shop, activeTab, interactive, customerView = false) {
@@ -1608,13 +1725,17 @@ async function runShopAiQuery(shopId, rawQuery) {
     const productMap = new Map((shop.products || []).map((p) => [p.productId || p.id, p]));
     const cards = (res.cards || []).slice(0, 6).map((c) => {
       const full = productMap.get(c.productId) || {};
-      const eff = full.id || full.productId ? publicProduct(shop, full).effectiveCents : (c.cents || 0);
+      const view = full.id || full.productId ? publicProduct(shop, full) : null;
+      const eff = view ? view.effectiveCents : (c.cents || 0);
       return {
         shopId: sid,
         productId: c.productId,
         name: c.name || full.name || "Item",
         cents: Number.isSafeInteger(eff) ? eff : (full.cents || 0),
+        origCents: view ? view.cents : (full.cents || 0),
         qty: Number.isSafeInteger(c.qty) ? c.qty : (full.qty ?? 0),
+        sellBy: full.sellBy || "",
+        expired: Boolean(view?.expired || isSellByExpired(full.sellBy)),
         category: full.category || "",
         photo: full.photo || defaultPhotoFor(shop),
       };
@@ -1660,12 +1781,17 @@ async function runShopAiPhotoSearch(shopId, file) {
     const productMap = new Map((shop.products || []).map((p) => [p.productId || p.id, p]));
     const cards = (visRes.matches || []).map((c) => {
       const full = productMap.get(c.productId) || {};
+      const view = full.id || full.productId ? publicProduct(shop, full) : null;
+      const eff = view ? view.effectiveCents : (Number.isSafeInteger(c.cents) ? c.cents : (full.cents || 0));
       return {
         shopId: sid,
         productId: c.productId,
         name: c.name || full.name || "Item",
-        cents: Number.isSafeInteger(c.cents) ? c.cents : (full.cents || 0),
+        cents: Number.isSafeInteger(eff) ? eff : (full.cents || 0),
+        origCents: view ? view.cents : (full.cents || 0),
         qty: Number.isSafeInteger(c.qty) ? c.qty : (full.qty ?? 0),
+        sellBy: full.sellBy || "",
+        expired: Boolean(view?.expired || isSellByExpired(full.sellBy)),
         category: full.category || "",
         photo: full.photo || defaultPhotoFor(shop),
       };
@@ -1801,8 +1927,11 @@ function shopAiSearchBar(shop, interactive) {
                             h("strong", { class: "shop-ai-card-name" }, [card.name]),
                             h("div", { class: "shop-ai-card-meta" }, [
                               h("span", { class: "price num" }, [formatHkd(card.cents)]),
+                              card.origCents > card.cents
+                                ? h("span", { class: "price-was num" }, [formatHkd(card.origCents)])
+                                : null,
                               h("span", { class: "slot-meta" }, [
-                                card.qty <= 0 ? "Sold out" : card.qty <= 2 ? `Only ${card.qty} left` : `${card.qty} in stock`,
+                                card.expired ? "Past sell-by" : card.qty <= 0 ? "Sold out" : card.qty <= 2 ? `Only ${card.qty} left` : `${card.qty} in stock`,
                               ]),
                             ]),
                           ]),
@@ -1814,7 +1943,7 @@ function shopAiSearchBar(shop, interactive) {
                               "data-shop-id": card.shopId,
                               "data-product-id": card.productId,
                             }, ["View"]),
-                            card.qty > 0
+                            card.qty > 0 && !card.expired
                               ? h("button", {
                                   type: "button",
                                   class: "primary",
@@ -1822,7 +1951,7 @@ function shopAiSearchBar(shop, interactive) {
                                   "data-shop-id": card.shopId,
                                   "data-product-id": card.productId,
                                 }, ["Add to cart"])
-                              : null,
+                              : h("button", { type: "button", class: "chip", disabled: true }, [card.expired ? "Past sell-by" : "Sold out"]),
                           ]),
                         ]),
                       ))
@@ -1897,8 +2026,8 @@ function tplShowroomRail(shop, interactive) {
                 alt: product.name,
                 loading: "lazy",
               }),
-              h("span", { class: `photo-badge num ${product.qty <= 2 ? "is-low" : ""}` }, [
-                product.qty <= 2 ? `Only ${product.qty} left` : `${product.qty} in stock`,
+              h("span", { class: `photo-badge num ${product.qty <= 2 || isSellByExpired(product.sellBy) ? "is-low" : ""}` }, [
+                productCartAvailability(product).stockLabel,
               ]),
               interactive
                 ? h("button", {
@@ -1907,10 +2036,10 @@ function tplShowroomRail(shop, interactive) {
                     "data-action": "quick-add-bag",
                     "data-shop-id": shop.shopId || shop.id || shop.slug || "",
                     "data-product-id": product.productId || product.id || "",
-                    disabled: product.qty <= 0 || isSellByExpired(product.sellBy),
+                    disabled: !productCartAvailability(product).canAdd,
                     "aria-label": `Add ${product.name} to shopping cart`,
-                  }, [product.qty > 0 && !isSellByExpired(product.sellBy) ? "Add to cart" : "Sold out"])
-                : h("span", { class: "rollover-pill" }, [product.qty > 0 ? "Add to cart" : "Sold out"]),
+                  }, [productCartAvailability(product).addLabel])
+                : h("span", { class: "rollover-pill" }, [productCartAvailability(product).canAdd ? "Add to cart" : productCartAvailability(product).addLabel]),
             ]),
             h("div", { class: "rail-caption" }, [
               h("p", { class: "rail-name" }, [product.name]),
@@ -2008,8 +2137,8 @@ function tplSavorBody(shop, opts = {}, interactive = false) {
                 alt: product.name,
                 loading: "lazy",
               }),
-              h("span", { class: `photo-badge num ${product.qty <= 2 ? "is-low" : ""}` }, [
-                product.qty <= 2 ? `Only ${product.qty} left` : `${product.qty} ready`,
+              h("span", { class: `photo-badge num ${product.qty <= 2 || isSellByExpired(product.sellBy) ? "is-low" : ""}` }, [
+                productCartAvailability(product).stockLabel,
               ]),
               quickViewPill(shop, product),
             ]),
@@ -2088,8 +2217,8 @@ function tplEditorialBody(shop, opts = {}, interactive = false) {
           "aria-label": interactive ? `View details for ${product.name}` : false,
         }, [
           h("img", { src: product.photo || shop.preset, alt: product.name, loading: "lazy" }),
-          h("span", { class: `photo-badge num ${product.qty <= 2 ? "is-low" : ""}` }, [
-            product.qty <= 2 ? `Only ${product.qty} left` : `${product.qty} ready`,
+          h("span", { class: `photo-badge num ${product.qty <= 2 || isSellByExpired(product.sellBy) ? "is-low" : ""}` }, [
+            productCartAvailability(product).stockLabel,
           ]),
           quickViewPill(shop, product),
         ]),
@@ -2147,8 +2276,8 @@ function tplCatalogBody(shop, interactive = false) {
           "aria-label": interactive ? `View details for ${product.name}` : false,
         }, [
           h("img", { src: product.photo || shop.preset, alt: product.name, loading: "lazy" }),
-          h("span", { class: `photo-badge num ${product.qty <= 2 ? "is-low" : ""}` }, [
-            product.qty <= 2 ? `${product.qty} left` : `${product.qty} in stock`,
+          h("span", { class: `photo-badge num ${product.qty <= 2 || isSellByExpired(product.sellBy) ? "is-low" : ""}` }, [
+            productCartAvailability(product).stockLabel,
           ]),
           quickViewPill(shop, product),
         ]),
@@ -2174,33 +2303,34 @@ function tplCatalogBody(shop, interactive = false) {
    10 ADDITIONAL LAYOUT FRAME RENDERERS (Total: 16 Frames)
    ========================================================= */
 function quickViewRowBtn(shop, product) {
-  const unavailable = product.qty <= 0 || isSellByExpired(product.sellBy);
+  const availability = productCartAvailability(product);
   return h("button", {
     type: "button",
     class: "chip",
     "data-action": "quick-add-bag",
     "data-shop-id": shop.shopId || shop.id || shop.slug || "",
     "data-product-id": product.productId || product.id || "",
-    disabled: unavailable,
+    disabled: !availability.canAdd,
     "aria-label": `Add ${product.name} to shopping cart`,
-  }, [unavailable ? "Sold out" : "Add to cart"]);
+  }, [availability.addLabel]);
 }
 
 function quickViewPill(shop, product) {
-  const unavailable = product.qty <= 0 || isSellByExpired(product.sellBy);
+  const availability = productCartAvailability(product);
   return h("button", {
     type: "button",
     class: "rollover-pill",
     "data-action": "quick-add-bag",
     "data-shop-id": shop.shopId || shop.id || shop.slug || "",
     "data-product-id": product.productId || product.id || "",
-    disabled: unavailable,
+    disabled: !availability.canAdd,
     "aria-label": `Add ${product.name} to shopping cart`,
-  }, [unavailable ? "Sold out" : "Add to cart"]);
+  }, [availability.addLabel]);
 }
 
 function productCard(shop, product, ratioClass = "ratio-4-3") {
-  const unavailable = product.qty <= 0 || isSellByExpired(product.sellBy);
+  const availability = productCartAvailability(product);
+  const unavailable = !availability.canAdd;
   const sid = shop.shopId || shop.id || shop.slug || "";
   const pid = product.productId || product.id || "";
   return h("li", { class: "savor-card" }, [
@@ -2214,8 +2344,8 @@ function productCard(shop, product, ratioClass = "ratio-4-3") {
       "aria-label": `View details for ${product.name}`,
     }, [
       h("img", { src: product.photo || shop.preset, alt: product.name, loading: "lazy" }),
-      h("span", { class: `photo-badge num ${product.qty <= 2 ? "is-low" : ""}` }, [
-        product.qty <= 2 ? `Only ${product.qty} left` : `${product.qty} ready`,
+      h("span", { class: `photo-badge num ${product.qty <= 2 || availability.expired ? "is-low" : ""}` }, [
+        availability.stockLabel,
       ]),
       h("button", {
         type: "button",
@@ -2225,7 +2355,7 @@ function productCard(shop, product, ratioClass = "ratio-4-3") {
         "data-product-id": pid,
         disabled: unavailable,
         "aria-label": `Add ${product.name} to shopping cart`,
-      }, [unavailable ? "Sold out" : "Add to cart"]),
+      }, [availability.addLabel]),
     ]),
     h("div", { class: "savor-card-body" }, [
       h("div", { class: "local-card-badges" }, [
@@ -2493,13 +2623,26 @@ function tplStockBody(shop) {
         promoBadgeNode(shop, product),
         h("div", { class: "inner-row" }, [
           priceLabel(shop, product),
-          h("button", {
-            type: "button",
-            class: "chip",
-            "data-action": "open-product-detail",
-            "data-shop-id": shop.shopId || shop.id || "",
-            "data-product-id": product.productId || product.id || "",
-          }, ["Details →"]),
+          h("div", { class: "actions" }, [
+            h("button", {
+              type: "button",
+              class: "chip",
+              "data-action": "open-product-detail",
+              "data-shop-id": shop.shopId || shop.id || "",
+              "data-product-id": product.productId || product.id || "",
+            }, ["Details →"]),
+            productCartAvailability(product).canAdd
+              ? h("button", {
+                  type: "button",
+                  class: "primary",
+                  "data-action": "quick-add-bag",
+                  "data-shop-id": shop.shopId || shop.id || shop.slug || "",
+                  "data-product-id": product.productId || product.id || "",
+                }, ["Add to cart"])
+              : h("button", { type: "button", class: "chip", disabled: true }, [
+                  productCartAvailability(product).addLabel,
+                ]),
+          ]),
         ]),
       ]),
     ]))),
@@ -2705,7 +2848,7 @@ function tplCartBody(shop, interactive = true) {
             h("span", { class: "stock-pill" }, [cart.lastOrder.method]),
           ]),
           h("p", { class: "slot-meta" }, [
-            `${cart.lastOrder.product} · Total ${formatHkd(cart.lastOrder.cents)} · ${cart.lastOrder.fulfilment}`,
+            `${cart.lastOrder.product} · Total ${formatHkd(cart.lastOrder.cents)} · ${cart.lastOrder.fulfilmentNote || cart.lastOrder.fulfilment}`,
           ]),
           cart.lastOrder.trackingToken
             ? h("div", { class: "actions" }, [
@@ -3368,19 +3511,29 @@ function openDefaultProductDetail(shopId, productId) {
   const dialog = document.querySelector("#product-dialog");
   if (!dialog) return false;
 
-  const shop = state.shops[shopId]?.published
+  const shop = resolveShopByIdOrSlug(shopId)
+    || state.shops[shopId]?.published
     || state.shops[shopId]
     || sharedStore.listPublished().find((s) => s.shopId === shopId || s.id === shopId)
     || findPublishedBySlug(state.liveSlug);
   const products = shop?.products || [];
-  const product = products.find((p) => (p.productId || p.id) === productId);
+  const product = products.find((p) => String(p.productId || p.id) === String(productId));
   if (!shop || !product) return false;
 
-  const stockLabel = product.qty <= 0
-    ? "Sold out"
-    : product.qty <= 2
-      ? `Only ${product.qty} left`
-      : `${product.qty} in stock`;
+  const sid = shop.shopId || shop.id || shop.slug || shopId;
+  const pid = String(product.productId || product.id || productId);
+  const availability = productCartAvailability(product);
+  const expired = availability.expired;
+  const stock = availability.stock;
+  const canBuy = availability.canAdd;
+  const sameItem = state.productDetailShopId === sid && state.productDetailProductId === pid;
+  const requestedQty = sameItem ? cartQtyInt(state.productDetailQty, 1) : 1;
+  const detailQty = canBuy ? Math.min(Math.max(1, requestedQty), stock) : 1;
+  state.productDetailShopId = sid;
+  state.productDetailProductId = pid;
+  state.productDetailQty = detailQty;
+
+  const stockLabel = availability.stockLabel;
   const tags = Array.isArray(product.tags) ? product.tags : [];
 
   dialog.replaceChildren(
@@ -3408,7 +3561,7 @@ function openDefaultProductDetail(shopId, productId) {
         h("div", { class: "tag-row" }, [
           h("span", { class: "pill-tag" }, [stockLabel]),
           product.category ? h("span", { class: "pill-tag" }, [product.category]) : null,
-          product.sellBy ? h("span", { class: "pill-tag" }, [`Best by ${product.sellBy}`]) : null,
+          product.sellBy ? h("span", { class: "pill-tag" }, [expired ? `Past sell-by ${product.sellBy}` : `Best by ${product.sellBy}`]) : null,
         ]),
         product.description || product.note
           ? h("p", { class: "note" }, [product.description || product.note])
@@ -3418,16 +3571,44 @@ function openDefaultProductDetail(shopId, productId) {
         tags.length
           ? h("div", { class: "tag-row" }, tags.slice(0, 6).map((t) => h("span", { class: "pill-tag" }, [`#${t}`])))
           : null,
+        canBuy
+          ? h("div", { class: "product-qv-qty" }, [
+              h("span", { class: "slot-meta" }, ["Quantity"]),
+              h("div", { class: "cart-qty-stepper", role: "group", "aria-label": `Quantity for ${product.name}` }, [
+                h("button", {
+                  type: "button",
+                  class: "cart-qty-btn",
+                  "data-action": "product-qty-dec",
+                  "data-shop-id": sid,
+                  "data-product-id": pid,
+                  disabled: detailQty <= 1,
+                  "aria-label": `Decrease quantity of ${product.name}`,
+                }, ["−"]),
+                h("span", { class: "cart-qty-val num" }, [String(detailQty)]),
+                h("button", {
+                  type: "button",
+                  class: "cart-qty-btn",
+                  "data-action": "product-qty-inc",
+                  "data-shop-id": sid,
+                  "data-product-id": pid,
+                  disabled: detailQty >= stock,
+                  "aria-label": `Increase quantity of ${product.name}`,
+                }, ["+"]),
+              ]),
+              h("span", { class: "slot-meta num" }, [`${stock} available`]),
+            ])
+          : null,
         h("div", { class: "actions" }, [
-          product.qty > 0 && !isSellByExpired(product.sellBy)
+          canBuy
             ? h("button", {
                 type: "button",
                 class: "primary",
                 "data-action": "quick-add-bag",
-                "data-shop-id": shop.shopId || shop.id || shop.slug || shopId,
-                "data-product-id": product.productId || product.id,
-              }, ["Add to cart"])
-            : h("button", { type: "button", class: "chip", disabled: true }, ["Currently sold out"]),
+                "data-shop-id": sid,
+                "data-product-id": pid,
+                "data-qty": String(detailQty),
+              }, [detailQty > 1 ? `Add ${detailQty} to cart` : "Add to cart"])
+            : h("button", { type: "button", class: "chip", disabled: true }, [availability.addLabel]),
           h("button", {
             type: "button",
             class: "chip",
@@ -4879,7 +5060,7 @@ function setupView() {
                 h("p", { class: "tpl-product" }, [`${ord.qty} × ${ord.product}`]),
                 h("span", { class: "slot-meta num" }, [
                   `${formatHkd(ord.qty * ord.cents)} · ${ord.method}`,
-                  ord.fulfilment ? ` · ${ord.fulfilment}` : "",
+                  (ord.fulfilmentNote || ord.fulfilment) ? ` · ${ord.fulfilmentNote || ord.fulfilment}` : "",
                 ]),
               ]),
               ord.kind === "pending"
@@ -6868,21 +7049,33 @@ function onAction(event) {
     return;
   }
 
+  if (action === "product-qty-inc" || action === "product-qty-dec") {
+    const shopId = button.dataset.shopId || state.productDetailShopId || "";
+    const productId = button.dataset.productId || state.productDetailProductId || "";
+    const shop = resolveShopByIdOrSlug(shopId);
+    const product = findShopProduct(shop, productId);
+    const stock = productCartStock(product);
+    const current = cartQtyInt(state.productDetailQty, 1);
+    if (action === "product-qty-inc") state.productDetailQty = Math.min(stock || 1, current + 1);
+    else state.productDetailQty = Math.max(1, current - 1);
+    if (shopId && productId) openDefaultProductDetail(shopId, productId);
+    return;
+  }
+
   if (action === "quick-add-bag") {
     const shopId = button.dataset.shopId || "";
     const productId = button.dataset.productId || "";
+    const addQty = cartQtyInt(button.dataset.qty, 1);
     const dlg = document.querySelector("#product-dialog");
     if (dlg && dlg.open) dlg.close();
-    if (typeof externalAddToCartHandler === "function" && shopId && productId) {
-      externalAddToCartHandler(shopId, productId, 1);
-      say("Added to Shopping Cart.");
-      return;
-    }
     const shop = resolveShopByIdOrSlug(shopId);
     if (shop && productId) {
-      const res = addToShopCart(shop, productId, 1);
+      const res = addToShopCart(shop, productId, addQty > 0 ? addQty : 1);
       if (res.ok) {
         say(`Added ${res.productName} to Shopping Cart (${res.totalCount}).`);
+        if (typeof externalAddToCartHandler === "function") {
+          externalAddToCartHandler(shopId, productId, addQty > 0 ? addQty : 1);
+        }
       } else {
         say(res.error || "Could not add item.");
       }
@@ -6925,7 +7118,8 @@ function onAction(event) {
         say("Removed item from Shopping Cart.");
       } else if (row) {
         const delta = action === "cart-qty-inc" ? 1 : -1;
-        setShopCartQty(shop, pid, row.qty + delta);
+        const res = setShopCartQty(shop, pid, row.qty + delta);
+        if (res && res.ok === false) say(res.error || "Could not update quantity.");
       }
       render();
     }
@@ -6968,7 +7162,12 @@ function onAction(event) {
     const sid = button.dataset.shopId || "";
     const shop = resolveShopByIdOrSlug(sid);
     if (shop) {
-      const res = placeShopCartOrder(shop);
+      let res;
+      try {
+        res = placeShopCartOrder(shop);
+      } catch {
+        res = { ok: false, error: "Could not place this order. Please try again." };
+      }
       if (res.ok) {
         say(`Order ${res.order.ref} placed! Direct payment via ${res.order.method}.`);
       } else {
@@ -7302,6 +7501,10 @@ function saveProduct(form) {
   }
   state.pendingProductPhoto = "";
   state.editingProductId = "";
+  if (shop.published) {
+    shop.published.products = (shop.products || []).map((p) => ({ ...p, tags: [...(p.tags || [])] }));
+    syncPublishedShopSnapshot(shop);
+  }
   shop.hasCustomContent = true;
   shop.lastSaved = "Draft saved just now";
   render();
@@ -7330,7 +7533,7 @@ function saveStock(form) {
     return;
   }
   if (shop.published) {
-    sharedStore.savePublished(shop.published);
+    syncPublishedShopSnapshot(shop);
   }
   shop.hasCustomContent = true;
   shop.lastSaved = "Stock synced";
