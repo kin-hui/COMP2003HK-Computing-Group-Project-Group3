@@ -37,13 +37,37 @@ import {
   isSellByExpired,
   listLowStockAndExpiringFromShop,
   promoIsLive,
+  releaseStockOnShop,
+  reserveStockOnShop,
   setProductStock,
   setSellerPromoActive,
   updateProduct,
 } from "./modules/catalog.js";
 
 const CUSTOMER_PROFILES_KEY = "neighbour-studio-customer-profiles-v1";
+const CART_STORAGE_KEY = "neighbour-studio-carts-v1";
 const orderTrackingTokens = new Map();
+
+function loadPersistedCarts() {
+  try {
+    const raw = typeof localStorage !== "undefined" ? localStorage.getItem(CART_STORAGE_KEY) : null;
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function savePersistedCarts(carts) {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(carts || {}));
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
 const customerProfiles = new Map();
 if (typeof globalThis.localStorage !== "undefined") {
   try {
@@ -833,6 +857,7 @@ const state = {
   briefAdvice: null,
   aiOpen: false,
   shopAiByShop: {},
+  cartsByShop: loadPersistedCarts(),
   aiMode: "customer",
   aiBusy: false,
   sessionEpoch: 0,
@@ -1259,37 +1284,196 @@ function defaultPhotoFor(shop) {
   return seed.products[shop.products.length % seed.products.length].photo;
 }
 
+function getShopCartKey(shopOrId) {
+  if (typeof shopOrId === "string") return shopOrId.trim() || "default";
+  return String(shopOrId?.shopId || shopOrId?.id || shopOrId?.slug || "default");
+}
+
+function getShopCart(shop) {
+  const key = getShopCartKey(shop);
+  if (!state.cartsByShop[key]) {
+    state.cartsByShop[key] = {
+      items: [],
+      fulfilment: "pickup",
+      deliveryAddress: "",
+      payMethod: "",
+      buyerName: "",
+      buyerContact: "",
+      checkoutStep: "cart",
+      lastOrder: null,
+    };
+  }
+  const cart = state.cartsByShop[key];
+  if (!Array.isArray(cart.items)) cart.items = [];
+  if (shop && Array.isArray(shop.products)) {
+    const byId = new Map(shop.products.map((p) => [String(p.productId || p.id), p]));
+    cart.items = cart.items
+      .filter((it) => byId.has(String(it.productId)))
+      .map((it) => {
+        const prod = byId.get(String(it.productId));
+        const maxQty = Math.max(0, Number(prod.qty || 0));
+        const expired = isSellByExpired(prod.sellBy);
+        const qty = maxQty > 0 ? Math.min(Math.max(1, Number(it.qty || 1)), maxQty) : 0;
+        return {
+          productId: String(it.productId),
+          qty: qty > 0 ? qty : 1,
+          selected: maxQty > 0 && !expired ? it.selected !== false : false,
+        };
+      });
+  }
+  return cart;
+}
+
+function getShopCartCount(shop) {
+  const cart = getShopCart(shop);
+  return cart.items.reduce((sum, it) => sum + Math.max(0, Number(it.qty || 0)), 0);
+}
+
+function addToShopCart(shop, productId, delta = 1) {
+  if (!shop || !productId) return { ok: false, error: "Item not found." };
+  const prod = (shop.products || []).find((p) => String(p.productId || p.id) === String(productId));
+  if (!prod) return { ok: false, error: "Item not found in this shop." };
+  if (isSellByExpired(prod.sellBy)) return { ok: false, error: "This item is past its sell-by date." };
+  const stock = Math.max(0, Number(prod.qty || 0));
+  if (stock <= 0) return { ok: false, error: "Currently sold out." };
+  const cart = getShopCart(shop);
+  const existing = cart.items.find((it) => String(it.productId) === String(productId));
+  if (existing) {
+    if (existing.qty >= stock) {
+      return { ok: false, error: `Only ${stock} in stock for ${prod.name}.` };
+    }
+    existing.qty = Math.min(stock, existing.qty + delta);
+    existing.selected = true;
+  } else {
+    cart.items.push({ productId: String(productId), qty: Math.min(stock, Math.max(1, delta)), selected: true });
+  }
+  cart.lastOrder = null;
+  savePersistedCarts(state.cartsByShop);
+  return { ok: true, productName: prod.name, totalCount: getShopCartCount(shop) };
+}
+
+function setShopCartQty(shop, productId, nextQty) {
+  const cart = getShopCart(shop);
+  const prod = (shop?.products || []).find((p) => String(p.productId || p.id) === String(productId));
+  const stock = Math.max(0, Number(prod?.qty || 0));
+  if (nextQty <= 0) {
+    cart.items = cart.items.filter((it) => String(it.productId) !== String(productId));
+  } else {
+    const row = cart.items.find((it) => String(it.productId) === String(productId));
+    if (row) {
+      row.qty = stock > 0 ? Math.min(stock, nextQty) : nextQty;
+    }
+  }
+  if (cart.items.length === 0) cart.checkoutStep = "cart";
+  savePersistedCarts(state.cartsByShop);
+}
+
+function placeShopCartOrder(shop) {
+  const cart = getShopCart(shop);
+  const byId = new Map((shop.products || []).map((p) => [String(p.productId || p.id), p]));
+  const selectedRows = cart.items.filter((it) => it.selected && byId.has(String(it.productId)));
+  if (!selectedRows.length) return { ok: false, error: "Select at least one in-stock item to checkout." };
+  if (cart.fulfilment === "delivery" && !String(cart.deliveryAddress || "").trim()) {
+    return { ok: false, error: "Please enter your delivery address." };
+  }
+  const ownerShop = state.shops[shop.shopId || shop.id] || shop;
+  const targetShop = ownerShop.published || shop;
+  const reserved = [];
+  const lineItems = [];
+  for (const row of selectedRows) {
+    const res = reserveStockOnShop(targetShop, row.productId, row.qty);
+    if (!res.ok) {
+      for (const prev of reserved) releaseStockOnShop(targetShop, prev.productId, prev.qty);
+      return { ok: false, error: res.error || "Insufficient stock for one or more items." };
+    }
+    reserved.push({ productId: row.productId, qty: row.qty });
+    const prod = byId.get(String(row.productId));
+    lineItems.push({
+      productId: row.productId,
+      name: prod?.name || "Item",
+      qty: row.qty,
+      unitCents: res.unitCentsSnapshot,
+      lineCents: res.unitCentsSnapshot * row.qty,
+    });
+    // Keep draft stock in sync with published reservation
+    if (ownerShop && ownerShop !== targetShop && Array.isArray(ownerShop.products)) {
+      const draftProd = ownerShop.products.find((p) => String(p.productId || p.id) === String(row.productId));
+      if (draftProd) draftProd.qty = res.remainingQty;
+    }
+  }
+  if (ownerShop.published) sharedStore.savePublished(ownerShop.published);
+
+  const subtotalCents = lineItems.reduce((s, l) => s + l.lineCents, 0);
+  const shippingCents = cart.fulfilment === "delivery" ? Number(shop.design?.deliveryFeeCents || 0) : 0;
+  const totalCents = subtotalCents + shippingCents;
+  const methods = (shop.design?.paymentMethods || []).length ? shop.design.paymentMethods : ["PayMe", "FPS", "AlipayHK"];
+  const method = cart.payMethod && methods.includes(cart.payMethod) ? cart.payMethod : methods[0];
+  const orderId = `ord-${Date.now().toString(36)}`;
+  const ref = `NGO-${Math.floor(1000 + Math.random() * 9000)}`;
+  const orderRecord = {
+    id: orderId,
+    ref,
+    shopId: getShopCartKey(shop),
+    shopName: shop.design?.title || shop.name,
+    product: lineItems.map((l) => `${l.qty}× ${l.name}`).join(", "),
+    items: lineItems,
+    qty: lineItems.reduce((s, l) => s + l.qty, 0),
+    cents: totalCents,
+    subtotalCents,
+    shippingCents,
+    method,
+    fulfilment: cart.fulfilment === "delivery" ? `Seller Delivery (${cart.deliveryAddress.trim()})` : `Free Pickup (${shop.design?.pickup || "Neighbourhood pickup"})`,
+    buyerName: cart.buyerName?.trim() || state.session?.displayName || "Guest Customer",
+    buyerContact: cart.buyerContact?.trim() || state.session?.email || "",
+    status: "receipt_uploaded",
+    createdAt: new Date().toISOString(),
+  };
+  if (ownerShop && Array.isArray(ownerShop.pendingOrders)) {
+    ownerShop.pendingOrders.unshift(orderRecord);
+  }
+  const trackingToken = createOrderTrackingToken(orderTrackingTokens, orderRecord);
+  const checkedOutIds = new Set(selectedRows.map((r) => String(r.productId)));
+  cart.items = cart.items.filter((it) => !checkedOutIds.has(String(it.productId)));
+  cart.checkoutStep = "cart";
+  cart.lastOrder = { ...orderRecord, trackingToken };
+  savePersistedCarts(state.cartsByShop);
+  return { ok: true, order: cart.lastOrder };
+}
+
 function tplSubnav(shop, activeTab, interactive, customerView = false) {
+  const cartCount = getShopCartCount(shop);
+  const cartLabel = cartCount > 0 ? `Shopping Cart (${cartCount})` : "Shopping Cart";
+  const isCartTab = activeTab === "payment" || activeTab === "checkout";
   const tabs = customerView
     ? [
         ["storefront", "Shop"],
-        ["checkout", "Pickup & Delivery"],
-        ["payment", "QR Checkout"],
+        ["payment", cartLabel],
       ]
     : [
         ["storefront", "Storefront"],
         ["stock", "Live Stock"],
         ["checkout", "Pickup & Delivery"],
-        ["payment", "QR Checkout"],
+        ["payment", "Shopping Cart"],
       ];
   return h("div", { class: "tpl-subbar" }, [
     h("div", { class: "tpl-subbrand-wrap" }, [
       h("span", { class: "tpl-subbrand" }, [shop.design.title || shop.name]),
       !customerView ? h("span", { class: "tpl-url-chip" }, [`mainsite.com/${shop.slug}`]) : null,
     ]),
-    h("div", { class: "tpl-tabs", role: interactive ? "tablist" : false, "aria-label": interactive ? (customerView ? "Shop navigation" : "Included store pages") : false }, tabs.map(([id, label]) =>
-      interactive
+    h("div", { class: "tpl-tabs", role: interactive ? "tablist" : false, "aria-label": interactive ? (customerView ? "Shop navigation" : "Included store pages") : false }, tabs.map(([id, label]) => {
+      const selected = customerView ? (id === "payment" ? isCartTab : activeTab === id) : activeTab === id;
+      return interactive
         ? h("button", {
             class: "tpl-tab",
             role: "tab",
-            "aria-selected": String(activeTab === id),
+            "aria-selected": String(selected),
             "data-action": "tpl-tab",
             "data-id": id,
           }, [label])
-        : h("span", { class: `tpl-tab ${activeTab === id ? "is-on" : ""}` }, [label]),
-    )),
+        : h("span", { class: `tpl-tab ${selected ? "is-on" : ""}` }, [label]);
+    })),
     customerView
-      ? h("span", { class: "tpl-bag" }, ["0% NGO Fee"])
+      ? null
       : h("span", { class: "tpl-bag num" }, [`Catalog (${shop.products.length})`]),
   ]);
 }
@@ -1549,10 +1733,16 @@ function shopAiSearchBar(shop, interactive) {
                     ? h("ul", { class: "shop-ai-results" }, msg.cards.map((card) =>
                         h("li", { class: "shop-ai-card" }, [
                           h("img", {
-                            class: "shop-ai-thumb",
+                            class: "shop-ai-thumb is-clickable",
                             src: card.photo,
                             alt: card.name,
                             loading: "lazy",
+                            role: "button",
+                            tabindex: "0",
+                            "data-action": "open-product-detail",
+                            "data-shop-id": card.shopId,
+                            "data-product-id": card.productId,
+                            "aria-label": `View details for ${card.name}`,
                           }),
                           h("div", { class: "shop-ai-card-info" }, [
                             h("strong", { class: "shop-ai-card-name" }, [card.name]),
@@ -1607,7 +1797,7 @@ function tplShowroomRail(shop, interactive) {
       h("span", { class: "showroom-mark" }, ["Direct Neighbourhood Maker"]),
       h("div", { class: "showroom-actions" }, [
         h("span", { class: "showroom-pill-lite" }, ["Free Pickup"]),
-        h("span", { class: "showroom-pill-lite" }, ["Zero Fee QR Pay"]),
+        h("span", { class: "showroom-pill-lite" }, ["Direct QR Pay"]),
       ]),
     ]),
     h("div", { class: "showroom-head" }, [
@@ -1640,7 +1830,15 @@ function tplShowroomRail(shop, interactive) {
             "aria-label": `${idx + 1} of ${products.length}: ${product.name}`,
             "data-cat": productCategory(product),
           }, [
-            h("div", { class: "photo-frame ratio-4-5" }, [
+            h("div", {
+              class: `photo-frame ratio-4-5 ${interactive ? "is-clickable" : ""}`,
+              role: interactive ? "button" : false,
+              tabindex: interactive ? "0" : false,
+              "data-action": interactive ? "open-product-detail" : false,
+              "data-shop-id": interactive ? (shop.shopId || shop.id || shop.slug || "") : false,
+              "data-product-id": interactive ? (product.productId || product.id || "") : false,
+              "aria-label": interactive ? `View details for ${product.name}` : false,
+            }, [
               h("img", {
                 src: product.photo || shop.preset,
                 alt: product.name,
@@ -1653,12 +1851,13 @@ function tplShowroomRail(shop, interactive) {
                 ? h("button", {
                     type: "button",
                     class: "rollover-pill",
-                    "data-action": "open-product-detail",
-                    "data-shop-id": shop.shopId || shop.id || "",
+                    "data-action": "quick-add-bag",
+                    "data-shop-id": shop.shopId || shop.id || shop.slug || "",
                     "data-product-id": product.productId || product.id || "",
-                    "aria-label": `Quick view ${product.name}`,
-                  }, [product.qty > 0 ? "Quick view +" : "View details"])
-                : h("span", { class: "rollover-pill" }, [product.qty > 0 ? "Quick view +" : "Sold out"]),
+                    disabled: product.qty <= 0 || isSellByExpired(product.sellBy),
+                    "aria-label": `Add ${product.name} to shopping cart`,
+                  }, [product.qty > 0 && !isSellByExpired(product.sellBy) ? "Add to cart" : "Sold out"])
+                : h("span", { class: "rollover-pill" }, [product.qty > 0 ? "Add to cart" : "Sold out"]),
             ]),
             h("div", { class: "rail-caption" }, [
               h("p", { class: "rail-name" }, [product.name]),
@@ -1721,7 +1920,7 @@ function tplSavorBody(shop, opts = {}, interactive = false) {
   const story = (shop.design.story || "").trim();
 
   const copyCol = h("div", { class: "savor-hero-copy" }, [
-    h("span", { class: "savor-pill" }, ["Direct Neighbourhood Seller · 0% Platform Fee"]),
+    h("span", { class: "savor-pill" }, ["Direct Neighbourhood Seller"]),
     h("h3", { class: "savor-headline" }, [title]),
     story ? h("p", { class: "about-story-text" }, [story]) : null,
     h("p", { class: "savor-sub" }, [shop.design.pickup]),
@@ -1742,7 +1941,15 @@ function tplSavorBody(shop, opts = {}, interactive = false) {
       ]),
       storefrontProducts(shop).length
         ? h("ul", { class: `savor-grid ${mirrored ? "is-two-col" : ""}` }, storefrontProducts(shop).map((product) => h("li", { class: "savor-card" }, [
-            h("div", { class: "photo-frame ratio-4-3" }, [
+            h("div", {
+              class: `photo-frame ratio-4-3 ${interactive ? "is-clickable" : ""}`,
+              role: interactive ? "button" : false,
+              tabindex: interactive ? "0" : false,
+              "data-action": interactive ? "open-product-detail" : false,
+              "data-shop-id": interactive ? (shop.shopId || shop.id || shop.slug || "") : false,
+              "data-product-id": interactive ? (product.productId || product.id || "") : false,
+              "aria-label": interactive ? `View details for ${product.name}` : false,
+            }, [
               h("img", {
                 src: product.photo || shop.preset,
                 alt: product.name,
@@ -1785,7 +1992,7 @@ function tplEditorialBody(shop, opts = {}, interactive = false) {
     h("div", { class: `editorial-banner ${!heroImg ? "cover-fallback" : ""}` }, [
       heroImg ? h("img", { src: heroImg, alt: title }) : null,
       h("div", { class: "editorial-overlay" }, [
-        h("span", { class: "editorial-kicker" }, ["Direct Neighbourhood Seller · 0% NGO Fee"]),
+        h("span", { class: "editorial-kicker" }, ["Direct Neighbourhood Seller"]),
         h("h3", { class: "editorial-headline" }, [title]),
         h("div", { class: "local-cta-row" }, [
           h("span", { class: "local-shop-btn" }, ["Explore collection →"]),
@@ -1818,7 +2025,15 @@ function tplEditorialBody(shop, opts = {}, interactive = false) {
         h("div", { class: "local-links" }, categoryFilterButtons(shop)),
       ]),
       h("ul", { class: `savor-grid ${storyCard ? "is-two-col" : ""}` }, storefrontProducts(shop).map((product) => h("li", { class: "savor-card" }, [
-        h("div", { class: "photo-frame ratio-4-3" }, [
+        h("div", {
+          class: `photo-frame ratio-4-3 ${interactive ? "is-clickable" : ""}`,
+          role: interactive ? "button" : false,
+          tabindex: interactive ? "0" : false,
+          "data-action": interactive ? "open-product-detail" : false,
+          "data-shop-id": interactive ? (shop.shopId || shop.id || shop.slug || "") : false,
+          "data-product-id": interactive ? (product.productId || product.id || "") : false,
+          "aria-label": interactive ? `View details for ${product.name}` : false,
+        }, [
           h("img", { src: product.photo || shop.preset, alt: product.name, loading: "lazy" }),
           h("span", { class: `photo-badge num ${product.qty <= 2 ? "is-low" : ""}` }, [
             product.qty <= 2 ? `Only ${product.qty} left` : `${product.qty} ready`,
@@ -1854,7 +2069,7 @@ function tplCatalogBody(shop, interactive = false) {
   return h("div", { class: "tpl-body catalog-theme" }, [
     h("div", { class: "catalog-ticker" }, [
       h("span", {}, [`Free pickup: ${shop.design.pickup}`]),
-      h("span", { class: "num" }, [`Delivery ${formatHkd(shop.design.deliveryFeeCents)} · 0% NGO Fee`]),
+      h("span", { class: "num" }, [`Delivery ${formatHkd(shop.design.deliveryFeeCents)}`]),
     ]),
     h("div", { class: "catalog-topbar" }, [
       h("div", { class: "catalog-intro-wrap" }, [
@@ -1869,7 +2084,15 @@ function tplCatalogBody(shop, interactive = false) {
     shopAiSearchBar(shop, interactive),
     h("div", { class: "catalog-grid-wrap" }, [
       h("ul", { class: "catalog-grid-4" }, storefrontProducts(shop).map((product) => h("li", { class: "savor-card" }, [
-        h("div", { class: "photo-frame ratio-4-3" }, [
+        h("div", {
+          class: `photo-frame ratio-4-3 ${interactive ? "is-clickable" : ""}`,
+          role: interactive ? "button" : false,
+          tabindex: interactive ? "0" : false,
+          "data-action": interactive ? "open-product-detail" : false,
+          "data-shop-id": interactive ? (shop.shopId || shop.id || shop.slug || "") : false,
+          "data-product-id": interactive ? (product.productId || product.id || "") : false,
+          "aria-label": interactive ? `View details for ${product.name}` : false,
+        }, [
           h("img", { src: product.photo || shop.preset, alt: product.name, loading: "lazy" }),
           h("span", { class: `photo-badge num ${product.qty <= 2 ? "is-low" : ""}` }, [
             product.qty <= 2 ? `${product.qty} left` : `${product.qty} in stock`,
@@ -1898,30 +2121,45 @@ function tplCatalogBody(shop, interactive = false) {
    10 ADDITIONAL LAYOUT FRAME RENDERERS (Total: 16 Frames)
    ========================================================= */
 function quickViewRowBtn(shop, product) {
+  const unavailable = product.qty <= 0 || isSellByExpired(product.sellBy);
   return h("button", {
     type: "button",
     class: "chip",
-    "data-action": "open-product-detail",
-    "data-shop-id": shop.shopId || shop.id || "",
+    "data-action": "quick-add-bag",
+    "data-shop-id": shop.shopId || shop.id || shop.slug || "",
     "data-product-id": product.productId || product.id || "",
-    "aria-label": `View details for ${product.name}`,
-  }, ["View"]);
+    disabled: unavailable,
+    "aria-label": `Add ${product.name} to shopping cart`,
+  }, [unavailable ? "Sold out" : "Add to cart"]);
 }
 
 function quickViewPill(shop, product) {
+  const unavailable = product.qty <= 0 || isSellByExpired(product.sellBy);
   return h("button", {
     type: "button",
     class: "rollover-pill",
-    "data-action": "open-product-detail",
-    "data-shop-id": shop.shopId || shop.id || "",
+    "data-action": "quick-add-bag",
+    "data-shop-id": shop.shopId || shop.id || shop.slug || "",
     "data-product-id": product.productId || product.id || "",
-    "aria-label": `Quick view ${product.name}`,
-  }, [product.qty > 0 ? "Quick view +" : "View details"]);
+    disabled: unavailable,
+    "aria-label": `Add ${product.name} to shopping cart`,
+  }, [unavailable ? "Sold out" : "Add to cart"]);
 }
 
 function productCard(shop, product, ratioClass = "ratio-4-3") {
+  const unavailable = product.qty <= 0 || isSellByExpired(product.sellBy);
+  const sid = shop.shopId || shop.id || shop.slug || "";
+  const pid = product.productId || product.id || "";
   return h("li", { class: "savor-card" }, [
-    h("div", { class: `photo-frame ${ratioClass}` }, [
+    h("div", {
+      class: `photo-frame ${ratioClass} is-clickable`,
+      role: "button",
+      tabindex: "0",
+      "data-action": "open-product-detail",
+      "data-shop-id": sid,
+      "data-product-id": pid,
+      "aria-label": `View details for ${product.name}`,
+    }, [
       h("img", { src: product.photo || shop.preset, alt: product.name, loading: "lazy" }),
       h("span", { class: `photo-badge num ${product.qty <= 2 ? "is-low" : ""}` }, [
         product.qty <= 2 ? `Only ${product.qty} left` : `${product.qty} ready`,
@@ -1929,11 +2167,12 @@ function productCard(shop, product, ratioClass = "ratio-4-3") {
       h("button", {
         type: "button",
         class: "rollover-pill",
-        "data-action": "open-product-detail",
-        "data-shop-id": shop.shopId || shop.id || "",
-        "data-product-id": product.productId || product.id || "",
-        "aria-label": `Quick view ${product.name}`,
-      }, [product.qty > 0 ? "Quick view +" : "View details"]),
+        "data-action": "quick-add-bag",
+        "data-shop-id": sid,
+        "data-product-id": pid,
+        disabled: unavailable,
+        "aria-label": `Add ${product.name} to shopping cart`,
+      }, [unavailable ? "Sold out" : "Add to cart"]),
     ]),
     h("div", { class: "savor-card-body" }, [
       h("div", { class: "local-card-badges" }, [
@@ -2026,7 +2265,18 @@ function tplExtraFrameBody(shop, frameId, interactive = false) {
       story ? h("div", { class: "editorial-story-band" }, [h("p", { class: "about-story-text" }, [story])]) : null,
       h("ul", { class: "compact-menu-list" }, products.map((p) => h("li", { class: "compact-row" }, [
         h("div", { class: "compact-row-left" }, [
-          h("img", { class: "compact-thumb", src: p.photo || shop.preset, alt: p.name, loading: "lazy" }),
+          h("img", {
+            class: "compact-thumb is-clickable",
+            src: p.photo || shop.preset,
+            alt: p.name,
+            loading: "lazy",
+            role: "button",
+            tabindex: "0",
+            "data-action": "open-product-detail",
+            "data-shop-id": shop.shopId || shop.id || shop.slug || "",
+            "data-product-id": p.productId || p.id || "",
+            "aria-label": `View details for ${p.name}`,
+          }),
           h("div", {}, [
             h("strong", { class: "tpl-product" }, [p.name]),
             h("div", { class: "slot-meta" }, [`${p.category || "Menu"} · ${p.qty} left`]),
@@ -2078,7 +2328,18 @@ function tplExtraFrameBody(shop, frameId, interactive = false) {
           story ? h("p", { class: "about-story-text" }, [story]) : null,
           ...products.map((p) => h("div", { class: "compact-row" }, [
             h("div", { class: "compact-row-left" }, [
-              h("img", { class: "compact-thumb", src: p.photo || shop.preset, alt: p.name, loading: "lazy" }),
+              h("img", {
+            class: "compact-thumb is-clickable",
+            src: p.photo || shop.preset,
+            alt: p.name,
+            loading: "lazy",
+            role: "button",
+            tabindex: "0",
+            "data-action": "open-product-detail",
+            "data-shop-id": shop.shopId || shop.id || shop.slug || "",
+            "data-product-id": p.productId || p.id || "",
+            "aria-label": `View details for ${p.name}`,
+          }),
               h("strong", { class: "tpl-product" }, [p.name]),
             ]),
             h("div", { class: "actions" }, [
@@ -2193,11 +2454,12 @@ function tplStockBody(shop) {
 }
 
 function tplCheckoutBody(shop, customerView = false) {
+  if (customerView) return tplCartBody(shop, true);
   const sampleItem = shop.products[0] || { name: "Sample Item", cents: 8000, photo: shop.preset };
   const fee = shop.design.deliveryFeeCents;
   return h("div", { class: "tpl-body tpl-inner-page" }, [
     h("div", { class: "inner-head" }, [
-      h("p", { class: "tpl-kicker" }, [customerView ? "Pickup & Delivery · HK$0.00 Platform Fee" : "Built-in Page 03 · Fulfilment"]),
+      h("p", { class: "tpl-kicker" }, ["Built-in Page 03 · Fulfilment"]),
       h("h3", { class: "inner-title" }, ["Neighbourhood Pickup or Seller Delivery"]),
     ]),
     h("div", { class: "checkout-cols" }, [
@@ -2231,56 +2493,378 @@ function tplCheckoutBody(shop, customerView = false) {
   ]);
 }
 
-function tplPaymentBody(shop) {
-  const methods = (shop.design.paymentMethods || []).length ? shop.design.paymentMethods : ["PayMe", "FPS", "AlipayHK"];
-  const hasCustomQr = Boolean(shop.design.qrPhotoUrl);
-  const selectedItem = state.shopFocusProductId
-    ? (shop.products || []).find((p) => (p.productId || p.id) === state.shopFocusProductId)
-    : null;
-  return h("div", { class: "tpl-body tpl-inner-page" }, [
-    h("div", { class: "inner-head" }, [
-      h("p", { class: "tpl-kicker" }, ["Direct Settlement · HK$0.00 Platform Fee"]),
-      h("h3", { class: "inner-title" }, ["Pay Seller Directly via QR"]),
-      h("p", { class: "note" }, [
-        hasCustomQr
-          ? "2003 NGO never holds funds. Scan the shop owner's QR code, include your order ref, and upload your receipt."
-          : "This shop accepts direct PayMe / Personal FPS / AlipayHK settlement at pickup or confirmation.",
-      ]),
-    ]),
-    selectedItem
-      ? h("div", { class: "inner-card selected-qr-item" }, [
-          h("div", { class: "inner-row" }, [
-            h("strong", {}, [`Selected item: ${selectedItem.name}`]),
-            h("span", { class: "price num" }, [formatHkd(selectedItem.cents)]),
-          ]),
-          h("p", { class: "slot-meta" }, [
-            `Qty 1 · ${selectedItem.qty > 0 ? `${selectedItem.qty} in stock` : "Currently sold out"} · Free neighbourhood pickup or +${formatHkd(shop.design.deliveryFeeCents || 0)} local delivery`,
-          ]),
-        ])
-      : null,
-    h("div", { class: "qr-grid" }, [
-      ...(hasCustomQr
-        ? [h("div", { class: "inner-card qr-card" }, [
-            h("img", { class: "qr-upload-img qr-live-img", src: shop.design.qrPhotoUrl, alt: `${shop.design.title || shop.name} direct payment QR` }),
-            h("p", { class: "qr-caption" }, [`${shop.design.title || shop.name} · ${methods.join(" / ")}`]),
-            h("p", { class: "slot-meta" }, ["Official seller payment QR · 0% platform fee"]),
-          ])]
-        : methods.map((method) => h("div", { class: "inner-card qr-card" }, [
-            qrGraphic(`${shop.design.title || shop.name} · ${method}`),
-            h("p", { class: "slot-meta" }, [
-              `Direct ${method} · HK$0.00 platform fee`,
-            ]),
-          ]))),
-      h("div", { class: "inner-card receipt-card" }, [
-        h("h4", {}, ["Upload payment receipt"]),
-        h("p", { class: "slot-meta" }, [shop.design.payCodeNote]),
-        h("div", { class: "receipt-drop" }, [
-          h("strong", {}, ["Order ref assigned at checkout"]),
-          h("p", { class: "slot-meta" }, ["Upload screenshot after scanning the seller QR to notify the shop owner."]),
+function tplCartBody(shop, interactive = true) {
+  const sid = getShopCartKey(shop);
+  const title = shop.design?.title || shop.name || "Shop";
+  const cart = getShopCart(shop);
+  const byId = new Map((shop.products || []).map((p) => [String(p.productId || p.id), p]));
+  const methods = (shop.design?.paymentMethods || []).length ? shop.design.paymentMethods : ["PayMe", "FPS", "AlipayHK"];
+  const activeMethod = cart.payMethod && methods.includes(cart.payMethod) ? cart.payMethod : methods[0];
+  const deliveryFee = Number(shop.design?.deliveryFeeCents || 0);
+  const hasCustomQr = Boolean(shop.design?.qrPhotoUrl);
+
+  const enriched = cart.items
+    .map((it) => {
+      const product = byId.get(String(it.productId));
+      if (!product) return null;
+      const view = publicProduct(shop, product);
+      const stock = Math.max(0, Number(product.qty || 0));
+      const unavailable = stock <= 0 || view.expired;
+      return {
+        ...it,
+        product,
+        view,
+        stock,
+        unavailable,
+        origUnitCents: view.cents,
+        effUnitCents: view.effectiveCents,
+        lineOrigCents: view.cents * it.qty,
+        lineEffCents: view.effectiveCents * it.qty,
+      };
+    })
+    .filter(Boolean);
+
+  const totalBagCount = enriched.reduce((sum, r) => sum + r.qty, 0);
+  const selectableRows = enriched.filter((r) => !r.unavailable);
+  const selectedRows = selectableRows.filter((r) => r.selected);
+  const selectedCount = selectedRows.reduce((sum, r) => sum + r.qty, 0);
+  const allSelected = selectableRows.length > 0 && selectedRows.length === selectableRows.length;
+
+  const origSubtotal = selectedRows.reduce((sum, r) => sum + r.lineOrigCents, 0);
+  const effSubtotal = selectedRows.reduce((sum, r) => sum + r.lineEffCents, 0);
+  const totalSaving = Math.max(0, origSubtotal - effSubtotal);
+  const shippingCents = selectedRows.length > 0 && cart.fulfilment === "delivery" ? deliveryFee : 0;
+  const grandTotal = effSubtotal + shippingCents;
+
+  // Step 2: Direct Seller QR Payment (after clicking "Continue to Checkout")
+  if (cart.checkoutStep === "pay" && selectedRows.length > 0) {
+    return h("div", { class: "tpl-body tpl-inner-page cart-page" }, [
+      h("div", { class: "cart-head" }, [
+        h("div", {}, [
+          h("button", {
+            type: "button",
+            class: "chip",
+            "data-action": "cart-step",
+            "data-shop-id": sid,
+            "data-step": "cart",
+          }, ["← Back to Shopping Cart"]),
+          h("h3", { class: "inner-title" }, [`Checkout · ${title}`]),
         ]),
       ]),
+      h("div", { class: "cart-grid" }, [
+        h("div", { class: "cart-left" }, [
+          h("div", { class: "cart-card" }, [
+            h("h4", { class: "cart-section-title" }, ["1. Direct Payment via Seller QR"]),
+            h("div", { class: "dock-chips" }, methods.map((m) =>
+              h("button", {
+                type: "button",
+                class: "chip",
+                "aria-pressed": String(activeMethod === m),
+                "data-action": "cart-pay-method",
+                "data-shop-id": sid,
+                "data-method": m,
+              }, [m]),
+            )),
+            h("div", { class: "cart-qr-box" }, [
+              hasCustomQr
+                ? h("img", { class: "qr-upload-img qr-live-img", src: shop.design.qrPhotoUrl, alt: `${title} ${activeMethod} payment QR` })
+                : qrGraphic(`${title} · ${activeMethod}`),
+              h("p", { class: "slot-meta" }, [shop.design.payCodeNote || `Scan to pay via ${activeMethod} and include your order ref.`]),
+            ]),
+          ]),
+          h("div", { class: "cart-card" }, [
+            h("h4", { class: "cart-section-title" }, ["2. Your Contact & Receipt"]),
+            h("div", { class: "field-pair" }, [
+              h("div", { class: "field" }, [
+                h("label", { for: `cart-buyer-name-${sid}` }, ["Your name"]),
+                h("input", {
+                  id: `cart-buyer-name-${sid}`,
+                  type: "text",
+                  value: cart.buyerName || state.session?.displayName || "",
+                  placeholder: "e.g. Alex Wong",
+                  "data-role": "cart-buyer-name",
+                  "data-shop-id": sid,
+                }),
+              ]),
+              h("div", { class: "field" }, [
+                h("label", { for: `cart-buyer-contact-${sid}` }, ["Phone or email"]),
+                h("input", {
+                  id: `cart-buyer-contact-${sid}`,
+                  type: "text",
+                  value: cart.buyerContact || state.session?.email || "",
+                  placeholder: "For pickup / delivery updates",
+                  "data-role": "cart-buyer-contact",
+                  "data-shop-id": sid,
+                }),
+              ]),
+            ]),
+            h("div", { class: "field" }, [
+              h("label", { for: `cart-receipt-${sid}` }, ["Payment receipt screenshot (optional)"]),
+              h("input", { id: `cart-receipt-${sid}`, type: "file", accept: "image/*" }),
+            ]),
+          ]),
+        ]),
+        h("aside", { class: "cart-summary-card" }, [
+          h("h4", { class: "cart-summary-title" }, ["Order Summary"]),
+          h("ul", { class: "cart-mini-list" }, selectedRows.map((row) =>
+            h("li", { class: "cart-mini-row" }, [
+              h("span", {}, [`${row.qty} × ${row.product.name}`]),
+              h("span", { class: "num" }, [formatHkd(row.lineEffCents)]),
+            ]),
+          )),
+          h("div", { class: "cart-summary-divider" }),
+          h("div", { class: "cart-summary-row" }, [
+            h("span", {}, [cart.fulfilment === "delivery" ? "Seller Delivery" : "Free Neighbourhood Pickup"]),
+            h("span", { class: "num" }, [formatHkd(shippingCents)]),
+          ]),
+          cart.fulfilment === "delivery" && cart.deliveryAddress
+            ? h("p", { class: "slot-meta" }, [`Deliver to: ${cart.deliveryAddress}`])
+            : h("p", { class: "slot-meta" }, [shop.design.pickup || "Pickup at neighbourhood shop"]),
+          h("div", { class: "cart-summary-row is-total" }, [
+            h("strong", {}, ["Total"]),
+            h("strong", { class: "num" }, [formatHkd(grandTotal)]),
+          ]),
+          h("button", {
+            type: "button",
+            class: "primary cart-checkout-btn",
+            "data-action": "cart-place-order",
+            "data-shop-id": sid,
+          }, [`Confirm & Place Order (${formatHkd(grandTotal)})`]),
+        ]),
+      ]),
+    ]);
+  }
+
+  // Step 1: Zalora-style 2-column Shopping Cart (merged Pickup & Delivery + Item list + Sticky Order Summary)
+  return h("div", { class: "tpl-body tpl-inner-page cart-page" }, [
+    h("div", { class: "cart-head" }, [
+      h("h3", { class: "inner-title" }, [`Shopping Cart (${totalBagCount})`]),
+      interactive
+        ? h("button", { type: "button", class: "chip", "data-action": "tpl-tab", "data-id": "storefront" }, ["← Continue shopping"])
+        : null,
     ]),
+
+    cart.lastOrder
+      ? h("div", { class: "cart-card cart-order-success", role: "status" }, [
+          h("div", { class: "inner-row" }, [
+            h("strong", {}, [`Order ${cart.lastOrder.ref} placed!`]),
+            h("span", { class: "stock-pill" }, [cart.lastOrder.method]),
+          ]),
+          h("p", { class: "slot-meta" }, [
+            `${cart.lastOrder.product} · Total ${formatHkd(cart.lastOrder.cents)} · ${cart.lastOrder.fulfilment}`,
+          ]),
+          cart.lastOrder.trackingToken
+            ? h("div", { class: "actions" }, [
+                h("a", {
+                  class: "chip",
+                  href: `#/order/${encodeURIComponent(cart.lastOrder.trackingToken)}`,
+                }, ["Track this order →"]),
+              ])
+            : null,
+        ])
+      : null,
+
+    enriched.length === 0
+      ? h("div", { class: "cart-card cart-empty" }, [
+          h("h4", {}, ["Your Shopping Cart is empty"]),
+          h("p", { class: "slot-meta" }, [`Explore items in ${title} and tap "Add to cart" to build your order.`]),
+          interactive
+            ? h("button", {
+                type: "button",
+                class: "primary",
+                "data-action": "tpl-tab",
+                "data-id": "storefront",
+              }, [`Browse items in ${title} →`])
+            : null,
+        ])
+      : h("div", { class: "cart-grid" }, [
+          h("div", { class: "cart-left" }, [
+            // Merged Pickup & Delivery selector card (modeled after Zalora's top address/fulfilment card)
+            h("section", { class: "cart-card cart-fulfilment-card", "aria-label": "Pickup and delivery options" }, [
+              h("h4", { class: "cart-section-title" }, ["Pickup & Delivery"]),
+              h("div", { class: "cart-fulfilment-options" }, [
+                h("button", {
+                  type: "button",
+                  class: `cart-ship-choice ${cart.fulfilment !== "delivery" ? "is-selected" : ""}`,
+                  "aria-pressed": String(cart.fulfilment !== "delivery"),
+                  "data-action": "cart-fulfilment",
+                  "data-shop-id": sid,
+                  "data-mode": "pickup",
+                }, [
+                  h("div", { class: "cart-ship-top" }, [
+                    h("strong", {}, ["Free Neighbourhood Pickup"]),
+                    h("span", { class: "num" }, ["HK$0.00"]),
+                  ]),
+                  h("span", { class: "slot-meta" }, [shop.design.pickup || "Free local pickup at seller studio"]),
+                ]),
+                h("button", {
+                  type: "button",
+                  class: `cart-ship-choice ${cart.fulfilment === "delivery" ? "is-selected" : ""}`,
+                  "aria-pressed": String(cart.fulfilment === "delivery"),
+                  "data-action": "cart-fulfilment",
+                  "data-shop-id": sid,
+                  "data-mode": "delivery",
+                }, [
+                  h("div", { class: "cart-ship-top" }, [
+                    h("strong", {}, ["Seller Local Delivery"]),
+                    h("span", { class: "num" }, [formatHkd(deliveryFee)]),
+                  ]),
+                  h("span", { class: "slot-meta" }, [shop.design.deliveryNote || "Tracked local courier"]),
+                ]),
+              ]),
+              cart.fulfilment === "delivery"
+                ? h("div", { class: "field cart-address-field" }, [
+                    h("label", { for: `cart-address-${sid}` }, ["Delivery address"]),
+                    h("input", {
+                      id: `cart-address-${sid}`,
+                      type: "text",
+                      value: cart.deliveryAddress || "",
+                      placeholder: "Flat, Floor, Building, Street, District (Hong Kong)",
+                      "data-role": "cart-delivery-address",
+                      "data-shop-id": sid,
+                    }),
+                  ])
+                : null,
+            ]),
+
+            // Shop items group card (Zalora-style store card with checkboxes, thumbnails, qty +/- and delete)
+            h("section", { class: "cart-card cart-items-card", "aria-label": `Items from ${title}` }, [
+              h("div", { class: "cart-shop-head" }, [
+                h("label", { class: "cart-check-label" }, [
+                  h("input", {
+                    type: "checkbox",
+                    checked: allSelected,
+                    disabled: selectableRows.length === 0,
+                    "data-role": "cart-select-all",
+                    "data-shop-id": sid,
+                    "aria-label": `Select all items from ${title}`,
+                  }),
+                  h("strong", {}, [title]),
+                ]),
+                h("span", { class: "slot-meta" }, [
+                  cart.fulfilment === "delivery" ? `Delivery ${formatHkd(deliveryFee)}` : "Free Pickup",
+                ]),
+              ]),
+              h("ul", { class: "cart-item-list" }, enriched.map((row) => {
+                const pid = String(row.productId);
+                const pctOff = row.origUnitCents > 0 && row.effUnitCents < row.origUnitCents
+                  ? Math.round(((row.origUnitCents - row.effUnitCents) / row.origUnitCents) * 100)
+                  : 0;
+                return h("li", { class: `cart-item-row ${row.unavailable ? "is-unavailable" : ""}` }, [
+                  h("input", {
+                    type: "checkbox",
+                    class: "cart-item-check",
+                    checked: row.selected && !row.unavailable,
+                    disabled: row.unavailable,
+                    "data-role": "cart-select-item",
+                    "data-shop-id": sid,
+                    "data-product-id": pid,
+                    "aria-label": `Select ${row.product.name}`,
+                  }),
+                  h("img", {
+                    class: "cart-item-thumb is-clickable",
+                    src: row.product.photo || defaultPhotoFor(shop),
+                    alt: row.product.name,
+                    loading: "lazy",
+                    role: "button",
+                    tabindex: "0",
+                    "data-action": "open-product-detail",
+                    "data-shop-id": sid,
+                    "data-product-id": pid,
+                    "aria-label": `View details for ${row.product.name}`,
+                  }),
+                  h("div", { class: "cart-item-body" }, [
+                    h("div", { class: "cart-item-top" }, [
+                      h("div", { class: "cart-item-title-wrap" }, [
+                        h("strong", { class: "cart-item-name" }, [row.product.name]),
+                        h("div", { class: "cart-item-meta" }, [
+                          row.product.category ? h("span", { class: "slot-meta" }, [row.product.category]) : null,
+                          h("span", { class: `stock-pill num ${row.stock <= 2 || row.unavailable ? "low" : ""}` }, [
+                            row.view.expired ? "Past sell-by" : row.stock <= 0 ? "Sold out" : row.stock <= 2 ? `${row.stock} left` : `${row.stock} in stock`,
+                          ]),
+                          row.view.promoBadge ? h("span", { class: "promo-badge" }, [row.view.promoBadge]) : null,
+                        ]),
+                      ]),
+                      h("button", {
+                        type: "button",
+                        class: "chip cart-remove-btn",
+                        "data-action": "cart-remove",
+                        "data-shop-id": sid,
+                        "data-product-id": pid,
+                        "aria-label": `Remove ${row.product.name} from shopping cart`,
+                      }, ["Remove"]),
+                    ]),
+                    h("div", { class: "cart-item-bottom" }, [
+                      h("div", { class: "cart-qty-stepper", role: "group", "aria-label": `Quantity for ${row.product.name}` }, [
+                        h("button", {
+                          type: "button",
+                          class: "cart-qty-btn",
+                          "data-action": "cart-qty-dec",
+                          "data-shop-id": sid,
+                          "data-product-id": pid,
+                          "aria-label": `Decrease quantity of ${row.product.name}`,
+                        }, ["−"]),
+                        h("span", { class: "cart-qty-val num" }, [String(row.qty)]),
+                        h("button", {
+                          type: "button",
+                          class: "cart-qty-btn",
+                          disabled: row.unavailable || row.qty >= row.stock,
+                          "data-action": "cart-qty-inc",
+                          "data-shop-id": sid,
+                          "data-product-id": pid,
+                          "aria-label": `Increase quantity of ${row.product.name}`,
+                        }, ["+"]),
+                      ]),
+                      h("div", { class: "cart-item-price" }, [
+                        h("strong", { class: "price num" }, [formatHkd(row.lineEffCents)]),
+                        pctOff > 0
+                          ? h("span", { class: "cart-item-was num" }, [`${formatHkd(row.lineOrigCents)}  -${pctOff}%`])
+                          : null,
+                      ]),
+                    ]),
+                  ]),
+                ]);
+              })),
+            ]),
+          ]),
+
+          // Right column: Sticky Order Summary card (Zalora-style, no promo banner, no platform fee line)
+          h("aside", { class: "cart-summary-card", "aria-label": "Order summary" }, [
+            h("h4", { class: "cart-summary-title" }, ["Order Summary"]),
+            h("div", { class: "cart-summary-row" }, [
+              h("span", {}, [`Sub-total (${selectedCount} item${selectedCount === 1 ? "" : "s"})`]),
+              h("span", { class: "num" }, [formatHkd(origSubtotal)]),
+            ]),
+            totalSaving > 0
+              ? h("div", { class: "cart-summary-row is-saving" }, [
+                  h("span", {}, ["Total Saving"]),
+                  h("span", { class: "num" }, [`- ${formatHkd(totalSaving)}`]),
+                ])
+              : null,
+            h("div", { class: "cart-summary-row" }, [
+              h("span", {}, [cart.fulfilment === "delivery" ? `Shipping (${title})` : "Pickup"]),
+              h("span", { class: "num" }, [shippingCents > 0 ? formatHkd(shippingCents) : "Free"]),
+            ]),
+            h("div", { class: "cart-summary-divider" }),
+            h("div", { class: "cart-summary-row is-total" }, [
+              h("strong", {}, ["Total"]),
+              h("strong", { class: "num" }, [formatHkd(grandTotal)]),
+            ]),
+            h("button", {
+              type: "button",
+              class: "primary cart-checkout-btn",
+              disabled: selectedCount === 0,
+              "data-action": "cart-step",
+              "data-shop-id": sid,
+              "data-step": "pay",
+            }, [`Continue to Checkout (${selectedCount})`]),
+          ]),
+        ]),
   ]);
+}
+
+function tplPaymentBody(shop, interactive = true) {
+  return tplCartBody(shop, interactive);
 }
 
 export function filterAndSortProducts(
@@ -2412,7 +2996,7 @@ function storefrontFooter(shop, interactive, customerView = false) {
         ]),
       ]),
       h("div", { class: "store-info-col" }, [
-        h("span", { class: "tpl-kicker" }, ["Direct QR Settlement · 0% Fee"]),
+        h("span", { class: "tpl-kicker" }, ["Direct QR Payment"]),
         h("div", { class: "store-pay-pills" }, methods.map((m) =>
           h("span", { class: "showroom-pill-lite" }, [m]),
         )),
@@ -2421,9 +3005,11 @@ function storefrontFooter(shop, interactive, customerView = false) {
     interactive
       ? h("div", { class: "store-info-cta" }, [
           customerView
-            ? h("button", { class: "chip", "data-action": "tpl-tab", "data-id": "checkout" }, ["Pickup & Delivery"])
+            ? null
             : h("button", { class: "chip", "data-action": "tpl-tab", "data-id": "stock" }, ["Check Live Stock"]),
-          h("button", { class: "primary", "data-action": "tpl-tab", "data-id": "payment" }, ["Order & Pay via QR →"]),
+          h("button", { class: "primary", "data-action": "tpl-tab", "data-id": "payment" }, [
+            getShopCartCount(shop) > 0 ? `Shopping Cart (${getShopCartCount(shop)}) →` : "Shopping Cart →",
+          ]),
         ])
       : null,
   ]);
@@ -2438,7 +3024,7 @@ function storefront(shop, tab = "storefront", interactive = false, { customerVie
   let browseBar = null;
   let footer = null;
   if (effectiveTab === "checkout") body = tplCheckoutBody(shop, customerView);
-  else if (effectiveTab === "payment") body = tplPaymentBody(shop);
+  else if (effectiveTab === "payment") body = tplPaymentBody(shop, interactive);
   else {
     const allProducts = shop.products || [];
     const cats = categoriesFor(shop);
@@ -2773,21 +3359,26 @@ function openDefaultProductDetail(shopId, productId) {
         product.description || product.note
           ? h("p", { class: "note" }, [product.description || product.note])
           : h("p", { class: "note" }, [
-              "Direct neighbourhood maker item. Free neighbourhood pickup or seller-arranged local delivery with zero platform fees.",
+              "Direct neighbourhood maker item. Free neighbourhood pickup or seller-arranged local delivery.",
             ]),
         tags.length
           ? h("div", { class: "tag-row" }, tags.slice(0, 6).map((t) => h("span", { class: "pill-tag" }, [`#${t}`])))
           : null,
         h("div", { class: "actions" }, [
-          product.qty > 0
+          product.qty > 0 && !isSellByExpired(product.sellBy)
             ? h("button", {
                 type: "button",
                 class: "primary",
                 "data-action": "quick-add-bag",
-                "data-shop-id": shop.shopId || shop.id || shopId,
+                "data-shop-id": shop.shopId || shop.id || shop.slug || shopId,
                 "data-product-id": product.productId || product.id,
-              }, ["Add to cart & Checkout →"])
+              }, ["Add to cart"])
             : h("button", { type: "button", class: "chip", disabled: true }, ["Currently sold out"]),
+          h("button", {
+            type: "button",
+            class: "chip",
+            "data-action": "open-cart-from-detail",
+          }, ["View Shopping Cart →"]),
           h("button", { type: "button", class: "chip", "data-action": "close-product-detail" }, ["Close"]),
         ]),
       ]),
@@ -2980,7 +3571,7 @@ function loginView() {
           "Build a warm, modern neighbourhood storefront in minutes. Separate isolated accounts for 2003 NGO Site Admin and every Shop Owner.",
         ]),
         h("div", { class: "auth-value-pills" }, [
-          h("span", { class: "glass-pill" }, ["HK$0 Platform Fee"]),
+          h("span", { class: "glass-pill" }, ["Direct QR Pay"]),
           h("span", { class: "glass-pill" }, ["17 Themes × 16 Layouts"]),
           h("span", { class: "glass-pill" }, ["Direct PayMe / FPS / AlipayHK"]),
         ]),
@@ -4013,7 +4604,7 @@ function setupView() {
       h("div", { class: "metric-card" }, [
         h("span", { class: "tpl-kicker" }, ["Confirmed QR Sales"]),
         h("strong", { class: "metric-val num" }, [formatHkd(confirmedTotal)]),
-        h("span", { class: "slot-meta" }, ["Direct to seller · HK$0 NGO fee"]),
+        h("span", { class: "slot-meta" }, ["Direct to seller"]),
       ]),
       h("div", { class: `metric-card ${pendingList.length > 0 ? "is-warn-card" : ""}` }, [
         h("span", { class: "tpl-kicker" }, ["Pending Receipts"]),
@@ -4253,7 +4844,7 @@ function liveShopView() {
     ]),
     !showStaffBanner
       ? h("div", { class: "customer-shop-bar" }, [
-          h("span", { class: "slot-meta" }, [`${shop.design.title || shop.name} · Hosted free by 2003 NGO (HK$0 platform fee)`]),
+          h("span", { class: "slot-meta" }, [`${shop.design.title || shop.name} · 2003 NGO Neighbourhood Storefront`]),
           !state.session
             ? h("div", { class: "actions" }, [
                 h("button", { class: "chip", "data-action": "go-login" }, ["Shop Owner? Sign in"]),
@@ -4370,6 +4961,11 @@ function bind() {
     });
   }
   document.addEventListener("keydown", (e) => {
+    if ((e.key === "Enter" || e.key === " ") && e.target && e.target.getAttribute && e.target.getAttribute("role") === "button" && e.target.dataset && e.target.dataset.action === "open-product-detail") {
+      e.preventDefault();
+      e.target.click();
+      return;
+    }
     if (e.key === "Escape") {
       const demoMenu = document.querySelector("#demo-switcher");
       if (demoMenu && demoMenu.open) {
@@ -4545,6 +5141,30 @@ function bind() {
     if (event.target && event.target.dataset && event.target.dataset.role === "shop-ai-input") {
       const sid = event.target.dataset.shopId || "";
       if (sid) getShopAiState(sid).query = event.target.value;
+    }
+    if (event.target && event.target.dataset && event.target.dataset.role === "cart-delivery-address") {
+      const sid = event.target.dataset.shopId || "";
+      const shop = resolveShopByIdOrSlug(sid);
+      if (shop) {
+        getShopCart(shop).deliveryAddress = event.target.value;
+        savePersistedCarts(state.cartsByShop);
+      }
+    }
+    if (event.target && event.target.dataset && event.target.dataset.role === "cart-buyer-name") {
+      const sid = event.target.dataset.shopId || "";
+      const shop = resolveShopByIdOrSlug(sid);
+      if (shop) {
+        getShopCart(shop).buyerName = event.target.value;
+        savePersistedCarts(state.cartsByShop);
+      }
+    }
+    if (event.target && event.target.dataset && event.target.dataset.role === "cart-buyer-contact") {
+      const sid = event.target.dataset.shopId || "";
+      const shop = resolveShopByIdOrSlug(sid);
+      if (shop) {
+        getShopCart(shop).buyerContact = event.target.value;
+        savePersistedCarts(state.cartsByShop);
+      }
     }
     if (event.target && event.target.id === "theme-search") {
       state.themeSearch = event.target.value;
@@ -4895,6 +5515,38 @@ function onChange(event) {
     state.shopSort = input.value || "featured";
     state.railCat = 0;
     render();
+    return;
+  }
+  if (input.dataset && input.dataset.role === "cart-select-all") {
+    const sid = input.dataset.shopId || "";
+    const shop = resolveShopByIdOrSlug(sid);
+    if (shop) {
+      const cart = getShopCart(shop);
+      const byId = new Map((shop.products || []).map((p) => [String(p.productId || p.id), p]));
+      for (const it of cart.items) {
+        const prod = byId.get(String(it.productId));
+        if (prod && prod.qty > 0 && !isSellByExpired(prod.sellBy)) {
+          it.selected = Boolean(input.checked);
+        }
+      }
+      savePersistedCarts(state.cartsByShop);
+      render();
+    }
+    return;
+  }
+  if (input.dataset && input.dataset.role === "cart-select-item") {
+    const sid = input.dataset.shopId || "";
+    const pid = input.dataset.productId || "";
+    const shop = resolveShopByIdOrSlug(sid);
+    if (shop && pid) {
+      const cart = getShopCart(shop);
+      const row = cart.items.find((it) => String(it.productId) === String(pid));
+      if (row) {
+        row.selected = Boolean(input.checked);
+        savePersistedCarts(state.cartsByShop);
+        render();
+      }
+    }
     return;
   }
   if (input.dataset && input.dataset.role === "shop-ai-photo") {
@@ -5958,13 +6610,107 @@ function onAction(event) {
     if (dlg && dlg.open) dlg.close();
     if (typeof externalAddToCartHandler === "function" && shopId && productId) {
       externalAddToCartHandler(shopId, productId, 1);
-      say("Added to bag.");
+      say("Added to Shopping Cart.");
       return;
     }
-    if (productId) state.shopFocusProductId = productId;
+    const shop = resolveShopByIdOrSlug(shopId);
+    if (shop && productId) {
+      const res = addToShopCart(shop, productId, 1);
+      if (res.ok) {
+        say(`Added ${res.productName} to Shopping Cart (${res.totalCount}).`);
+      } else {
+        say(res.error || "Could not add item.");
+      }
+      render();
+      return;
+    }
+    return;
+  }
+
+  if (action === "open-cart-from-detail") {
+    const dlg = document.querySelector("#product-dialog");
+    if (dlg && dlg.open) dlg.close();
     state.tplTab = "payment";
-    say("Opened direct QR checkout for this item.");
     render();
+    return;
+  }
+
+  if (action === "cart-fulfilment") {
+    const sid = button.dataset.shopId || "";
+    const mode = button.dataset.mode === "delivery" ? "delivery" : "pickup";
+    const shop = resolveShopByIdOrSlug(sid);
+    if (shop) {
+      const cart = getShopCart(shop);
+      cart.fulfilment = mode;
+      savePersistedCarts(state.cartsByShop);
+      render();
+    }
+    return;
+  }
+
+  if (action === "cart-qty-inc" || action === "cart-qty-dec" || action === "cart-remove") {
+    const sid = button.dataset.shopId || "";
+    const pid = button.dataset.productId || "";
+    const shop = resolveShopByIdOrSlug(sid);
+    if (shop && pid) {
+      const cart = getShopCart(shop);
+      const row = cart.items.find((it) => String(it.productId) === String(pid));
+      if (action === "cart-remove") {
+        setShopCartQty(shop, pid, 0);
+        say("Removed item from Shopping Cart.");
+      } else if (row) {
+        const delta = action === "cart-qty-inc" ? 1 : -1;
+        setShopCartQty(shop, pid, row.qty + delta);
+      }
+      render();
+    }
+    return;
+  }
+
+  if (action === "cart-step") {
+    const sid = button.dataset.shopId || "";
+    const step = button.dataset.step === "pay" ? "pay" : "cart";
+    const shop = resolveShopByIdOrSlug(sid);
+    if (shop) {
+      const cart = getShopCart(shop);
+      if (step === "pay" && cart.fulfilment === "delivery" && !String(cart.deliveryAddress || "").trim()) {
+        say("Please enter your delivery address before continuing to checkout.");
+        const addrEl = document.querySelector(`[data-role="cart-delivery-address"][data-shop-id="${sid}"]`);
+        if (addrEl) addrEl.focus();
+        return;
+      }
+      cart.checkoutStep = step;
+      savePersistedCarts(state.cartsByShop);
+      render();
+    }
+    return;
+  }
+
+  if (action === "cart-pay-method") {
+    const sid = button.dataset.shopId || "";
+    const method = button.dataset.method || "";
+    const shop = resolveShopByIdOrSlug(sid);
+    if (shop && method) {
+      const cart = getShopCart(shop);
+      cart.payMethod = method;
+      savePersistedCarts(state.cartsByShop);
+      render();
+    }
+    return;
+  }
+
+  if (action === "cart-place-order") {
+    const sid = button.dataset.shopId || "";
+    const shop = resolveShopByIdOrSlug(sid);
+    if (shop) {
+      const res = placeShopCartOrder(shop);
+      if (res.ok) {
+        say(`Order ${res.order.ref} placed! Direct payment via ${res.order.method}.`);
+      } else {
+        say(res.error || "Could not place order.");
+      }
+      render();
+    }
     return;
   }
 
