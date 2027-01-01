@@ -527,12 +527,16 @@ assert.equal(sampleOrders[0].buyerId, "deleted-customer");
 assert.equal(sampleOrders[0].contact, "");
 assert.equal(sampleOrders[0].totalCents, 17800);
 
-// Verify demo customer account exists and maps to customer role with zero studio access
+// Verify demo customer account exists and maps to customer role with zero studio/inventory access
 const demoCustomer = findDemoAccount("buyer@neighbour.hk");
 assert.ok(demoCustomer);
 assert.equal(toContractActor(demoCustomer).role, "customer");
 assert.equal(getRoleVisibility(demoCustomer).canSeeStudioNav, false);
 assert.equal(getRoleVisibility(demoCustomer).canSeeSellerCopilot, false);
+assert.equal(getRoleVisibility(demoCustomer).canSeeLiveStockTab, false);
+assert.equal(getRoleVisibility(null).canSeeLiveStockTab, false);
+assert.equal(getRoleVisibility({ role: "owner", shopId: "seller1" }).canSeeLiveStockTab, true);
+assert.equal(getRoleVisibility({ role: "ngo" }).canSeeLiveStockTab, true);
 
 // Verify Mud & Charm Craft presenter owner account is strictly bound to demo-craft
 const mudOwner = findDemoAccount("owner-mud@mudandcharm.hk");

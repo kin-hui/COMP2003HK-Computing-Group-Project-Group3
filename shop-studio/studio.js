@@ -144,6 +144,7 @@ export function getRoleVisibility(roleOrSession) {
     role: r,
     canSeeLiveStorefront: true,
     canSeeCustomerAi: true,
+    canSeeLiveStockTab: r === "seller" || r === "ngo_admin",
     canSeeStudioNav: r === "seller",
     canSeeOwnerPreviewBar: r === "seller" || r === "ngo_admin",
     canSeeSellerCopilot: r === "seller",
@@ -1148,19 +1149,25 @@ function defaultPhotoFor(shop) {
   return seed.products[shop.products.length % seed.products.length].photo;
 }
 
-function tplSubnav(shop, activeTab, interactive) {
-  const tabs = [
-    ["storefront", "Storefront"],
-    ["stock", "Live Stock"],
-    ["checkout", "Pickup & Delivery"],
-    ["payment", "QR Checkout"],
-  ];
+function tplSubnav(shop, activeTab, interactive, customerView = false) {
+  const tabs = customerView
+    ? [
+        ["storefront", "Shop"],
+        ["checkout", "Pickup & Delivery"],
+        ["payment", "QR Checkout"],
+      ]
+    : [
+        ["storefront", "Storefront"],
+        ["stock", "Live Stock"],
+        ["checkout", "Pickup & Delivery"],
+        ["payment", "QR Checkout"],
+      ];
   return h("div", { class: "tpl-subbar" }, [
     h("div", { class: "tpl-subbrand-wrap" }, [
       h("span", { class: "tpl-subbrand" }, [shop.design.title || shop.name]),
-      h("span", { class: "tpl-url-chip" }, [`mainsite.com/${shop.slug}`]),
+      !customerView ? h("span", { class: "tpl-url-chip" }, [`mainsite.com/${shop.slug}`]) : null,
     ]),
-    h("div", { class: "tpl-tabs", role: interactive ? "tablist" : false, "aria-label": interactive ? "Included store pages" : false }, tabs.map(([id, label]) =>
+    h("div", { class: "tpl-tabs", role: interactive ? "tablist" : false, "aria-label": interactive ? (customerView ? "Shop navigation" : "Included store pages") : false }, tabs.map(([id, label]) =>
       interactive
         ? h("button", {
             class: "tpl-tab",
@@ -1171,7 +1178,9 @@ function tplSubnav(shop, activeTab, interactive) {
           }, [label])
         : h("span", { class: `tpl-tab ${activeTab === id ? "is-on" : ""}` }, [label]),
     )),
-    h("span", { class: "tpl-bag num" }, [`Bag (${shop.products.length})`]),
+    customerView
+      ? h("span", { class: "tpl-bag" }, ["0% NGO Fee"])
+      : h("span", { class: "tpl-bag num" }, [`Catalog (${shop.products.length})`]),
   ]);
 }
 
@@ -1753,12 +1762,12 @@ function tplStockBody(shop) {
   ]);
 }
 
-function tplCheckoutBody(shop) {
+function tplCheckoutBody(shop, customerView = false) {
   const sampleItem = shop.products[0] || { name: "Sample Item", cents: 8000, photo: shop.preset };
   const fee = shop.design.deliveryFeeCents;
   return h("div", { class: "tpl-body tpl-inner-page" }, [
     h("div", { class: "inner-head" }, [
-      h("p", { class: "tpl-kicker" }, ["Built-in Page 03 · Fulfilment"]),
+      h("p", { class: "tpl-kicker" }, [customerView ? "Pickup & Delivery · HK$0.00 Platform Fee" : "Built-in Page 03 · Fulfilment"]),
       h("h3", { class: "inner-title" }, ["Neighbourhood Pickup or Seller Delivery"]),
     ]),
     h("div", { class: "checkout-cols" }, [
@@ -1958,7 +1967,7 @@ function storefrontBrowseBar(shop, filteredCount, totalCount) {
   ]);
 }
 
-function storefrontFooter(shop, interactive) {
+function storefrontFooter(shop, interactive, customerView = false) {
   const methods = (shop.design.paymentMethods || ["PayMe", "FPS", "AlipayHK"]);
   return h("footer", { class: "store-info-footer", "aria-label": "Shop pickup, delivery and direct payment details" }, [
     h("div", { class: "store-info-grid" }, [
@@ -1981,21 +1990,25 @@ function storefrontFooter(shop, interactive) {
     ]),
     interactive
       ? h("div", { class: "store-info-cta" }, [
-          h("button", { class: "chip", "data-action": "tpl-tab", "data-id": "stock" }, ["Check Live Stock"]),
+          customerView
+            ? h("button", { class: "chip", "data-action": "tpl-tab", "data-id": "checkout" }, ["Pickup & Delivery"])
+            : h("button", { class: "chip", "data-action": "tpl-tab", "data-id": "stock" }, ["Check Live Stock"]),
           h("button", { class: "primary", "data-action": "tpl-tab", "data-id": "payment" }, ["Order & Pay via QR →"]),
         ])
       : null,
   ]);
 }
 
-function storefront(shop, tab = "storefront", interactive = false) {
+function storefront(shop, tab = "storefront", interactive = false, { customerView = false } = {}) {
   const theme = shop.design.theme === "bloom" ? "bloom" : "field";
   const skin = shop.design.skin || shop.skin || "muji";
+  // Enforce customer boundary: both Guest and Signed-in Customers never see Live Stock inventory tab
+  const effectiveTab = customerView && tab === "stock" ? "storefront" : tab;
   let body = null;
   let browseBar = null;
   let footer = null;
-  if (tab === "checkout") body = tplCheckoutBody(shop);
-  else if (tab === "payment") body = tplPaymentBody(shop);
+  if (effectiveTab === "checkout") body = tplCheckoutBody(shop, customerView);
+  else if (effectiveTab === "payment") body = tplPaymentBody(shop);
   else {
     const allProducts = shop.products || [];
     const cats = categoriesFor(shop);
@@ -2014,7 +2027,7 @@ function storefront(shop, tab = "storefront", interactive = false) {
     browseBar = storefrontBrowseBar(shop, filteredProducts.length, allProducts.length);
     if (filteredProducts.length) {
       const viewShop = { ...shop, products: filteredProducts, _allCategories: cats };
-      body = tab === "stock" ? tplStockBody(viewShop) : tplStorefrontBody(viewShop, interactive);
+      body = effectiveTab === "stock" ? tplStockBody(viewShop) : tplStorefrontBody(viewShop, interactive);
     } else {
       body = h("div", { class: "tpl-body tpl-inner-page" }, [
         h("div", { class: "empty-ops-box" }, [
@@ -2023,13 +2036,13 @@ function storefront(shop, tab = "storefront", interactive = false) {
         ]),
       ]);
     }
-    if (tab === "storefront") {
-      footer = storefrontFooter(shop, interactive);
+    if (effectiveTab === "storefront") {
+      footer = storefrontFooter(shop, interactive, customerView);
     }
   }
 
   return h("article", { class: `tpl tpl-${theme} skin-${skin}` }, [
-    tplSubnav(shop, tab, interactive),
+    tplSubnav(shop, effectiveTab, interactive, customerView),
     browseBar,
     body,
     footer,
@@ -3688,7 +3701,7 @@ function liveShopView() {
         ])
       : null,
     h("div", { class: "live-store-wrap" }, [
-      storefront(shop, state.tplTab, true),
+      storefront(shop, state.tplTab, true, { customerView: !showStaffBanner }),
     ]),
     !showStaffBanner
       ? h("div", { class: "customer-shop-bar" }, [
