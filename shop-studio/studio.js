@@ -143,8 +143,14 @@ export function stockQty(raw) {
   return qty;
 }
 
+export function orderTotalCents(row) {
+  if (!row || typeof row !== "object") return 0;
+  if (Number.isInteger(row.totalCents)) return row.totalCents;
+  return Number(row.qty || 0) * Number(row.cents || 0);
+}
+
 export function sumCents(rows) {
-  return rows.reduce((sum, row) => sum + row.qty * row.cents, 0);
+  return rows.reduce((sum, row) => sum + orderTotalCents(row), 0);
 }
 
 /**
@@ -975,6 +981,7 @@ function persistState() {
     session: state.session,
     shops: state.shops,
     storeRequests: state.storeRequests,
+    orderTrackingTokens: Array.from(orderTrackingTokens.entries()),
     seededDemoCraft: state.seededDemoCraft,
   });
   state.storageWarning = ok
@@ -1025,6 +1032,14 @@ function hydrateState() {
   }
   if (Array.isArray(saved.storeRequests)) {
     state.storeRequests = saved.storeRequests;
+  }
+  if (Array.isArray(saved.orderTrackingTokens)) {
+    orderTrackingTokens.clear();
+    for (const entry of saved.orderTrackingTokens) {
+      if (Array.isArray(entry) && typeof entry[0] === "string" && entry[1] && typeof entry[1] === "object") {
+        orderTrackingTokens.set(entry[0], entry[1]);
+      }
+    }
   }
   if (saved.session && saved.session.id) {
     const acc = findDemoAccount(saved.session.id);
@@ -4876,6 +4891,7 @@ function setupView() {
   const shop = current();
   const confirmedTotal = sumCents(shop.sales || []);
   const confirmedUnits = (shop.sales || []).reduce((sum, row) => sum + (row.qty || 0), 0);
+  const unpaidList = (shop.pendingOrders || []).filter((o) => o.status === ORDER_STATUSES.UNPAID);
   const pendingList = (shop.pendingOrders || []).filter((o) => o.status === "receipt_uploaded");
   const disputedList = (shop.pendingOrders || []).filter((o) => o.status === "disputed");
   const allMethods = ["PayMe", "FPS", "AlipayHK"];
@@ -4884,6 +4900,7 @@ function setupView() {
 
   const combinedOrders = [
     ...pendingList.map((o) => ({ ...o, kind: "pending" })),
+    ...unpaidList.map((o) => ({ ...o, kind: "unpaid" })),
     ...disputedList.map((o) => ({ ...o, kind: "disputed" })),
     ...(shop.sales || []).map((s, idx) => ({
       id: `conf-${idx}`,
@@ -4891,12 +4908,13 @@ function setupView() {
       product: s.product,
       qty: s.qty,
       cents: s.cents,
+      totalCents: s.totalCents,
       method: s.method || "PayMe",
       status: "seller_confirmed",
       kind: "confirmed",
     })),
   ].filter((o) => {
-    if (state.orderFilter === "pending") return o.kind === "pending";
+    if (state.orderFilter === "pending") return o.kind === "pending" || o.kind === "unpaid";
     if (state.orderFilter === "confirmed") return o.kind === "confirmed";
     return true;
   });
@@ -5054,12 +5072,18 @@ function setupView() {
                   h("span", {
                     class: `order-status-pill ${ord.kind === "confirmed" ? "is-confirmed" : ord.kind === "disputed" ? "is-disputed" : "is-pending"}`,
                   }, [
-                    ord.kind === "confirmed" ? "Seller Confirmed" : ord.kind === "disputed" ? "Disputed" : "Receipt Uploaded (Claim)",
+                    ord.kind === "confirmed"
+                      ? "Seller Confirmed"
+                      : ord.kind === "disputed"
+                        ? "Disputed"
+                        : ord.kind === "unpaid"
+                          ? "Awaiting Payment (Unpaid)"
+                          : "Receipt Uploaded (Claim)",
                   ]),
                 ]),
                 h("p", { class: "tpl-product" }, [`${ord.qty} × ${ord.product}`]),
                 h("span", { class: "slot-meta num" }, [
-                  `${formatHkd(ord.qty * ord.cents)} · ${ord.method}`,
+                  `${formatHkd(orderTotalCents(ord))} · ${ord.method}`,
                   (ord.fulfilmentNote || ord.fulfilment) ? ` · ${ord.fulfilmentNote || ord.fulfilment}` : "",
                 ]),
               ]),
@@ -5076,7 +5100,20 @@ function setupView() {
                       "data-id": ord.id,
                     }, ["Flag issue"]),
                   ])
-                : h("strong", { class: "price num" }, [formatHkd(ord.qty * ord.cents)]),
+                : ord.kind === "unpaid"
+                  ? h("div", { class: "actions" }, [
+                      h("button", {
+                        class: "primary",
+                        "data-action": "confirm-order",
+                        "data-id": ord.id,
+                      }, ["Mark paid"]),
+                      h("button", {
+                        class: "chip",
+                        "data-action": "cancel-unpaid-order",
+                        "data-id": ord.id,
+                      }, ["Cancel & release stock"]),
+                    ])
+                  : h("strong", { class: "price num" }, [formatHkd(orderTotalCents(ord))]),
             ])))
           : h("div", { class: "empty-ops-box" }, [
               h("p", {}, ["No orders in this filter."]),
@@ -6273,19 +6310,48 @@ function onAction(event) {
   if (action === "confirm-order") {
     const shop = current();
     const list = shop.pendingOrders || [];
-    const idx = list.findIndex((o) => o.id === id && o.status === "receipt_uploaded");
+    const idx = list.findIndex((o) => o.id === id && (o.status === "receipt_uploaded" || o.status === ORDER_STATUSES.UNPAID));
     if (idx !== -1) {
       const [ord] = list.splice(idx, 1);
+      const total = orderTotalCents(ord);
+      const canonical = (shop.orders || []).find((o) => (ord.orderId && o.orderId === ord.orderId) || o.id === ord.id);
+      if (canonical) canonical.status = ORDER_STATUSES.SELLER_CONFIRMED;
       shop.sales.unshift({
         ref: ord.ref,
         product: ord.product,
         qty: ord.qty,
         cents: ord.cents,
+        ...(Number.isInteger(ord.totalCents) ? { totalCents: ord.totalCents } : {}),
         method: ord.method,
         status: "seller_confirmed",
       });
       shop.lastSaved = `Confirmed ${ord.ref}`;
-      say(`Confirmed payment for ${ord.ref} (${formatHkd(ord.qty * ord.cents)}). Added to confirmed sales.`);
+      say(`Confirmed payment for ${ord.ref} (${formatHkd(total)}). Added to confirmed sales.`);
+      render();
+    }
+    return;
+  }
+
+  if (action === "cancel-unpaid-order") {
+    const shop = current();
+    const list = shop.pendingOrders || [];
+    const idx = list.findIndex((o) => o.id === id && o.status === ORDER_STATUSES.UNPAID);
+    if (idx !== -1) {
+      const [ord] = list.splice(idx, 1);
+      const canonical = (shop.orders || []).find((o) => (ord.orderId && o.orderId === ord.orderId) || o.id === ord.id);
+      if (canonical) canonical.status = ORDER_STATUSES.CANCELLED;
+      const targetShop = shop.published || shop;
+      for (const item of ord.items || []) {
+        releaseStockOnShop(targetShop, item.productId, item.qty);
+        if (shop !== targetShop && Array.isArray(shop.products)) {
+          const draftProd = shop.products.find((p) => String(p.productId || p.id) === String(item.productId));
+          const pubProd = (targetShop.products || []).find((p) => String(p.productId || p.id) === String(item.productId));
+          if (draftProd && pubProd) draftProd.qty = pubProd.qty;
+        }
+      }
+      if (shop.published) syncPublishedShopSnapshot(shop);
+      shop.lastSaved = `Cancelled ${ord.ref} & released stock`;
+      say(`Cancelled unpaid order ${ord.ref} and restored reserved stock.`);
       render();
     }
     return;
@@ -6296,6 +6362,8 @@ function onAction(event) {
     const ord = (shop.pendingOrders || []).find((o) => o.id === id);
     if (ord && ord.status === "receipt_uploaded") {
       ord.status = "disputed";
+      const canonical = (shop.orders || []).find((o) => (ord.orderId && o.orderId === ord.orderId) || o.id === ord.id);
+      if (canonical) canonical.status = ORDER_STATUSES.DISPUTED;
       say(`Flagged ${ord.ref} as disputed. Excluded from confirmed sales.`);
       render();
     }
@@ -7501,10 +7569,6 @@ function saveProduct(form) {
   }
   state.pendingProductPhoto = "";
   state.editingProductId = "";
-  if (shop.published) {
-    shop.published.products = (shop.products || []).map((p) => ({ ...p, tags: [...(p.tags || [])] }));
-    syncPublishedShopSnapshot(shop);
-  }
   shop.hasCustomContent = true;
   shop.lastSaved = "Draft saved just now";
   render();

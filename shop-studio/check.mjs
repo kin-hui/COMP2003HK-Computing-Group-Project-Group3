@@ -796,4 +796,35 @@ assert.equal(decideCartQty(cartMug, 3).qty, 2);
 assert.equal(decideCartQty(cartMug, 0).remove, true);
 assert.equal(decideCartQty({ ...cartMug, sellBy: "2020-01-01" }, 1).ok, false);
 
+/* 12. Cart totalCents parity & P7 network/explicit-failure retry classification */
+assert.equal(sumCents([{ qty: 2, cents: 20000, totalCents: 20000 }, { qty: 2, cents: 5000 }]), 30000);
+{
+  const netFailSvc = createNotificationService({
+    sendEmail: async () => ({ ok: false, status: 0 }),
+  });
+  const netRes = await netFailSvc.dispatchOrderNotification({
+    orderId: "NGO-NET-0",
+    shopId: "s1",
+    transition: "seller_confirmed",
+    channel: "email",
+    recipientEmail: "buyer@example.com",
+    preferences: { email: true },
+  });
+  assert.equal(netRes.sent, false);
+  assert.equal(netRes.retryable, true);
+
+  const explicitFailSvc = createNotificationService({
+    sendEmail: async () => ({ ok: false, status: 200 }),
+  });
+  const expRes = await explicitFailSvc.dispatchOrderNotification({
+    orderId: "NGO-EXP-200",
+    shopId: "s1",
+    transition: "seller_confirmed",
+    channel: "email",
+    recipientEmail: "buyer@example.com",
+    preferences: { email: true },
+  });
+  assert.equal(expRes.sent, false);
+}
+
 console.log("shop-studio checks passed (helpers + 17 themes + 16 frames + 2-shop contract + AI capabilities + free AI assistant + phase-1 auth + p3 catalog + p5 orders-qr + p6 reports + p7 notifications + storefront category/filter/sort + p1/p2/ai readiness + shared-store + product cart rules)");

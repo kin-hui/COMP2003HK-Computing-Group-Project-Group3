@@ -45,12 +45,14 @@ function genericMessage(channel, transition) {
 function providerFailure(result) {
   const statusValue = Number(result?.status);
   const status = Number.isInteger(statusValue) ? statusValue : null;
-  if (result === true || result?.ok === true || (status !== null && status >= 200 && status < 300)) {
+  const explicitFail = result === false || result?.ok === false;
+  if (!explicitFail && (result === true || result?.ok === true || (status !== null && status >= 200 && status < 300))) {
     return null;
   }
   return {
     retryable:
       status === null ||
+      status === 0 ||
       status === 408 ||
       status === 425 ||
       status === 429 ||
