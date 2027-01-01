@@ -57,7 +57,7 @@ export function addDaysIso(isoDate, days) {
 }
 
 export function centsFromPrice(raw) {
-  const text = String(raw).trim().replace(/\s/g, "").replace(/^HK\$?/i, "").replace(/^HKD/i, "");
+  const text = String(raw).trim().replace(/\s/g, "").replace(/^HKD/i, "").replace(/^HK\$?/i, "");
   if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
   const [dollars, fraction = ""] = text.split(".");
   const cents = Number(dollars) * 100 + Number(fraction.padEnd(2, "0"));
@@ -100,8 +100,12 @@ export function isOwningSeller(actor, shopId) {
 
 export function normalizeProduct(product, shopId = "") {
   const id = productIdOf(product) || "";
-  const cents = Number.isInteger(product?.cents) ? product.cents : centsFromPrice(product?.cents);
+  const cents = Number.isInteger(product?.cents) && product.cents >= 0 && product.cents <= 999999
+    ? product.cents
+    : (product?.price != null ? centsFromPrice(product.price) : 0);
   const qty = Number.isInteger(product?.qty) ? product.qty : stockQty(product?.qty);
+  const tags = sanitizeTags(product?.tags);
+  const photoTags = Array.isArray(product?.photoTags) ? sanitizeTags(product.photoTags) : [...tags];
   return {
     id,
     productId: id,
@@ -109,11 +113,12 @@ export function normalizeProduct(product, shopId = "") {
     name: String(product?.name || "").trim(),
     description: String(product?.description || "").trim(),
     category: String(product?.category || "Featured").trim() || "Featured",
-    cents: Number.isInteger(cents) && cents >= 0 ? cents : 0,
+    cents: Number.isInteger(cents) && cents >= 0 && cents <= 999999 ? cents : 0,
     qty: Number.isInteger(qty) && qty >= 0 ? Math.min(qty, STOCK_MAX) : 0,
     sellBy: String(product?.sellBy || "").trim(),
     photo: String(product?.photo || ""),
-    tags: sanitizeTags(product?.tags),
+    tags,
+    photoTags,
   };
 }
 
@@ -193,6 +198,7 @@ export function decoratePublicProduct(shop, product, today = todayIsoDate()) {
     qty: item.qty,
     sellBy: item.sellBy,
     tags: item.tags,
+    photoTags: item.photoTags,
     photo: item.photo,
     promoBadge: promo ? (promo.badge || promo.title) : "",
     expired: isSellByExpired(item.sellBy, today),
@@ -213,10 +219,14 @@ function validateProductInput(input, { today = todayIsoDate(), requireFutureSell
   const name = String(input?.name || "").trim();
   if (!name) return fail(400, "Type the product name.");
   let cents = null;
-  if (Number.isInteger(input?.cents)) cents = input.cents;
-  else if (input?.cents != null && input?.price == null) cents = null;
-  else cents = centsFromPrice(input?.price ?? input?.cents);
-  if (!Number.isInteger(cents) || cents < 0) return fail(400, "Type a price from 0 to 9999.99.");
+  if (input?.price != null && input?.price !== "") {
+    cents = centsFromPrice(input.price);
+  } else if (Number.isInteger(input?.cents)) {
+    cents = input.cents;
+  }
+  if (!Number.isInteger(cents) || cents < 0 || cents > 999999) {
+    return fail(400, "Type a price from 0 to 9999.99.");
+  }
   const qty = Number.isInteger(input?.qty) ? input.qty : stockQty(input?.qty);
   if (!Number.isInteger(qty) || qty < 0 || qty > STOCK_MAX) return fail(400, "Type a whole number from 0 to 9999.");
   const sellBy = String(input?.sellBy || "").trim();
@@ -224,6 +234,8 @@ function validateProductInput(input, { today = todayIsoDate(), requireFutureSell
   if (requireFutureSellBy && sellBy && isSellByExpired(sellBy, today)) {
     return fail(400, "Sell-by date cannot already be past.");
   }
+  const tags = sanitizeTags(input?.tags);
+  const photoTags = Array.isArray(input?.photoTags) ? sanitizeTags(input.photoTags) : [...tags];
   return {
     ok: true,
     product: {
@@ -234,7 +246,8 @@ function validateProductInput(input, { today = todayIsoDate(), requireFutureSell
       qty,
       sellBy,
       photo: String(input?.photo || ""),
-      tags: sanitizeTags(input?.tags),
+      tags,
+      photoTags,
     },
   };
 }
@@ -259,7 +272,13 @@ export function updateProduct(actor, shop, productId, input, { today = todayIsoD
   ensureShopCatalog(shop);
   const product = findProduct(shop, productId);
   if (!product) return fail(404, "Product not found.");
-  const checked = validateProductInput({ ...product, ...input, qty: input?.qty ?? product.qty }, { today });
+  const nextSellBy = input?.sellBy !== undefined ? String(input.sellBy || "").trim() : product.sellBy;
+  const sellByChanged = nextSellBy !== product.sellBy;
+  const merged = { ...product, ...input, qty: input?.qty ?? product.qty };
+  if (input?.price != null && input?.price !== "" && input?.cents === undefined) {
+    delete merged.cents;
+  }
+  const checked = validateProductInput(merged, { today, requireFutureSellBy: sellByChanged });
   if (!checked.ok) return checked;
   Object.assign(product, checked.product, { id: productIdOf(product), productId: productIdOf(product), shopId });
   return { ok: true, product: clone(product) };
@@ -269,13 +288,22 @@ export function deleteProduct(actor, shop, productId) {
   const shopId = shopIdOf(shop);
   if (!isOwningSeller(actor, shopId)) return fail(403, "Forbidden: owning seller only");
   ensureShopCatalog(shop);
+  const cleanId = String(productId || "").trim();
   const before = shop.products.length;
-  shop.products = shop.products.filter((product) => productIdOf(product) !== String(productId || "").trim());
+  shop.products = shop.products.filter((product) => productIdOf(product) !== cleanId);
   if (shop.products.length === before) return fail(404, "Product not found.");
+  const nextPromos = [];
   for (const promo of shop.sellerPromos) {
-    promo.productIds = (promo.productIds || []).filter((id) => id !== productId);
+    const hadTargets = Array.isArray(promo.productIds) && promo.productIds.length > 0;
+    if (hadTargets) {
+      promo.productIds = promo.productIds.filter((id) => id !== cleanId);
+      // Do NOT let a targeted promo widen into a whole-shop discount when its last target is deleted
+      if (promo.productIds.length === 0) continue;
+    }
+    nextPromos.push(promo);
   }
-  return { ok: true, productId };
+  shop.sellerPromos = nextPromos;
+  return { ok: true, productId: cleanId };
 }
 
 export function setProductStock(actor, shop, productId, qtyRaw) {
@@ -306,9 +334,13 @@ export function createSellerPromo(actor, shop, input, { today = todayIsoDate(), 
   if (startsOn && endsOn && endsOn < startsOn) return fail(400, "Promotion end date must be on or after the start date.");
   if (endsOn && isSellByExpired(endsOn, today)) return fail(400, "Promotion end date cannot already be past.");
   const knownIds = new Set((shop.products || []).map((product) => productIdOf(product)));
-  const productIds = Array.isArray(input?.productIds)
-    ? [...new Set(input.productIds.map((id) => String(id || "").trim()).filter((id) => knownIds.has(id)))]
+  const requestedIds = Array.isArray(input?.productIds)
+    ? [...new Set(input.productIds.map((id) => String(id || "").trim()).filter(Boolean))]
     : [];
+  const productIds = requestedIds.filter((id) => knownIds.has(id));
+  if (requestedIds.length > 0 && productIds.length === 0) {
+    return fail(400, "Choose at least one valid product in this shop.");
+  }
   const promo = normalizePromo({
     promoId: String(input?.promoId || (idFactory ? idFactory() : `promo-${Date.now().toString(36)}`)),
     shopId,

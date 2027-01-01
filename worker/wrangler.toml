@@ -8,3 +8,13 @@ compatibility_date = "2026-01-01"
 
 # Option 2 (Fastest JSON mode): Set Groq free API key as a secret (NEVER commit keys here):
 # npx wrangler secret put GROQ_API_KEY
+
+# Shared Published-Shop Store (Free-tier Cloudflare KV for cross-browser #/shop/<slug> publishing):
+# 1. npx wrangler kv namespace create PUBLISHED_SHOPS
+# 2. Uncomment below and paste the generated id:
+# [[kv_namespaces]]
+# binding = "PUBLISHED_SHOPS"
+# id = "<your-kv-namespace-id>"
+#
+# Optional write-protection secret for PUT/DELETE /api/published-shops/:shopId:
+# npx wrangler secret put PUBLISH_API_TOKEN

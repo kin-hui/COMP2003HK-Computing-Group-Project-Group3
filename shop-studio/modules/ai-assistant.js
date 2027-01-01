@@ -357,10 +357,20 @@ export async function runHybridAssistant({ mode, query, actor, runner, currentSh
     report.sales = {
       confirmedOrders: sales.confirmedOrders,
       unitsSold: sales.unitsSold,
+      merchandiseEarningsCents: sales.merchandiseEarningsCents ?? sales.confirmedSalesCents,
+      deliveryFeesCollectedCents: sales.deliveryFeesCollectedCents ?? 0,
+      totalSettledCents: sales.totalSettledCents ?? sales.confirmedSalesCents,
       earningsCents: sales.confirmedSalesCents,
+      expiredSellByCount: (sales.expiringSellByAlerts || []).filter((a) => a.expired).length,
     };
+    const deliveryPart = report.sales.deliveryFeesCollectedCents > 0
+      ? ` (${formatHkd(report.sales.merchandiseEarningsCents)} items + ${formatHkd(report.sales.deliveryFeesCollectedCents)} delivery)`
+      : "";
+    const expiredPart = report.sales.expiredSellByCount > 0
+      ? ` Alert: ${report.sales.expiredSellByCount} item${report.sales.expiredSellByCount === 1 ? " has" : "s have"} passed sell-by date.`
+      : "";
     replyParts.push(
-      `Confirmed sales: ${report.sales.confirmedOrders} order${report.sales.confirmedOrders === 1 ? "" : "s"}, ${report.sales.unitsSold} unit${report.sales.unitsSold === 1 ? "" : "s"} sold, ${formatHkd(report.sales.earningsCents)} confirmed (unconfirmed receipts excluded).`,
+      `Confirmed sales: ${report.sales.confirmedOrders} order${report.sales.confirmedOrders === 1 ? "" : "s"}, ${report.sales.unitsSold} unit${report.sales.unitsSold === 1 ? "" : "s"} sold, ${formatHkd(report.sales.earningsCents)} confirmed${deliveryPart} (unconfirmed receipts excluded).${expiredPart}`,
     );
   }
 

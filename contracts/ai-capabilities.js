@@ -209,12 +209,26 @@ export function createAiToolRunner({ listPublishedShops, getShopDraft, getSeller
     assertRole(actor, [ROLES.SELLER]);
     const targetShopId = assertOwnShop(actor, shopId);
     const report = getSellerReport(actor, targetShopId);
+    const totalSettledCents = Number.isSafeInteger(report.totalSettledCents)
+      ? report.totalSettledCents
+      : report.earningsCents;
+    const merchandiseEarningsCents = Number.isSafeInteger(report.merchandiseEarningsCents)
+      ? report.merchandiseEarningsCents
+      : totalSettledCents;
+    const deliveryFeesCollectedCents = Number.isSafeInteger(report.deliveryFeesCollectedCents)
+      ? report.deliveryFeesCollectedCents
+      : 0;
     return {
       shopId: targetShopId,
       metricType: "confirmed_sales_only",
       confirmedOrders: report.confirmedOrders,
       unitsSold: report.unitsSold,
-      confirmedSalesCents: report.earningsCents,
+      merchandiseEarningsCents,
+      deliveryFeesCollectedCents,
+      totalSettledCents,
+      confirmedSalesCents: totalSettledCents,
+      lowStockAlerts: Array.isArray(report.lowStockAlerts) ? report.lowStockAlerts : [],
+      expiringSellByAlerts: Array.isArray(report.expiringSellByAlerts) ? report.expiringSellByAlerts : [],
     };
   }
 
