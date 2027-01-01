@@ -762,6 +762,7 @@ const state = {
   suggestionKey: "",
   briefAdvice: null,
   aiOpen: false,
+  shopAiByShop: {},
   aiMode: "customer",
   aiBusy: false,
   sessionEpoch: 0,
@@ -1184,6 +1185,303 @@ function tplSubnav(shop, activeTab, interactive, customerView = false) {
   ]);
 }
 
+function getShopAiState(shopId) {
+  const key = String(shopId || "default");
+  if (!state.shopAiByShop[key]) {
+    state.shopAiByShop[key] = {
+      open: false,
+      query: "",
+      busy: false,
+      lastTopicQuery: "",
+      history: [],
+    };
+  }
+  return state.shopAiByShop[key];
+}
+
+function resolveShopByIdOrSlug(shopId) {
+  if (state.shops[shopId]?.published) return state.shops[shopId].published;
+  if (state.shops[shopId]) return state.shops[shopId];
+  for (const s of Object.values(state.shops)) {
+    if (s.published && (s.published.slug === shopId || s.published.shopId === shopId || s.published.id === shopId)) {
+      return s.published;
+    }
+    if (s.slug === shopId) return s.published || s;
+  }
+  return sharedStore.listPublished().find((s) => s.shopId === shopId || s.id === shopId || s.slug === shopId)
+    || findPublishedBySlug(shopId)
+    || findPublishedBySlug(state.liveSlug);
+}
+
+function buildSingleShopAiRunner(shop) {
+  const shopId = shop.shopId || shop.id || shop.slug || "shop";
+  const scopedShop = {
+    ...shop,
+    shopId,
+    active: true,
+    products: (shop.products || []).map((p) => ({ ...p, productId: p.productId || p.id })),
+  };
+  return createAiToolRunner({
+    listPublishedShops: () => [scopedShop],
+    getShopDraft: () => null,
+    getSellerReport: () => {
+      throw Object.assign(new Error("Forbidden"), { code: 403 });
+    },
+  });
+}
+
+async function runShopAiQuery(shopId, rawQuery) {
+  const q = String(rawQuery || "").trim();
+  const shop = resolveShopByIdOrSlug(shopId);
+  if (!q || !shop) return;
+  const sid = shop.shopId || shop.id || shop.slug || "shop";
+  const aiState = getShopAiState(sid);
+  aiState.open = true;
+  aiState.query = "";
+  aiState.busy = true;
+  aiState.history.push({ role: "user", text: q });
+  render();
+
+  // Follow-up context: if follow-up is a refinement (e.g. "under $150" or "cheaper" or "in blue"),
+  // combine with the prior topic query so follow-ups work smoothly within this shop.
+  const isPureRefinement = /^(under|below|less than|cheaper|max|in |only |with |no |and )/i.test(q) && aiState.lastTopicQuery;
+  const effectiveQuery = isPureRefinement ? `${aiState.lastTopicQuery} ${q}` : q;
+  if (!isPureRefinement) aiState.lastTopicQuery = q;
+
+  try {
+    const runner = buildSingleShopAiRunner(shop);
+    const actor = { role: ROLES.CUSTOMER, userId: state.session?.id || "shop-ai-guest" };
+    const res = await runHybridAssistant({
+      mode: "customer",
+      query: effectiveQuery,
+      actor,
+      runner,
+      currentShop: shop,
+      proxyUrl: state.aiProxyUrl || "",
+    });
+    const productMap = new Map((shop.products || []).map((p) => [p.productId || p.id, p]));
+    const cards = (res.cards || []).slice(0, 6).map((c) => {
+      const full = productMap.get(c.productId) || {};
+      return {
+        shopId: sid,
+        productId: c.productId,
+        name: c.name || full.name || "Item",
+        cents: Number.isSafeInteger(c.cents) ? c.cents : (full.cents || 0),
+        qty: Number.isSafeInteger(c.qty) ? c.qty : (full.qty ?? 0),
+        category: full.category || "",
+        photo: full.photo || defaultPhotoFor(shop),
+      };
+    });
+    aiState.history.push({
+      role: "ai",
+      text: cards.length
+        ? `Found ${cards.length} matching item${cards.length === 1 ? "" : "s"} in ${shop.design?.title || shop.name}:`
+        : `No in-stock items in ${shop.design?.title || shop.name} matched "${q}". Try a keyword like "${(shop.products?.[0]?.category || "gift").toLowerCase()}" or "under $250".`,
+      cards,
+    });
+  } catch {
+    aiState.history.push({
+      role: "ai",
+      text: "Could not search right now. Please try another keyword.",
+      cards: [],
+    });
+  } finally {
+    aiState.busy = false;
+    render();
+    const input = document.querySelector(`[data-role="shop-ai-input"][data-shop-id="${sid}"]`);
+    if (input) input.focus();
+  }
+}
+
+async function runShopAiPhotoSearch(shopId, file) {
+  const shop = resolveShopByIdOrSlug(shopId);
+  if (!shop || !file) return;
+  const sid = shop.shopId || shop.id || shop.slug || "shop";
+  const aiState = getShopAiState(sid);
+  aiState.open = true;
+  aiState.busy = true;
+  aiState.history.push({ role: "user", text: `Photo search: ${file.name}` });
+  render();
+
+  try {
+    const filenameTags = extractPhotoSearchKeywords(file.name);
+    const colorTags = await extractDominantColorTags(file);
+    const detectedTags = [...new Set([...colorTags, ...filenameTags])];
+    const runner = buildSingleShopAiRunner(shop);
+    const actor = { role: ROLES.CUSTOMER, userId: state.session?.id || "shop-ai-guest" };
+    const visRes = runner.visualSearch(actor, { detectedTags, maxResults: 6 });
+    const productMap = new Map((shop.products || []).map((p) => [p.productId || p.id, p]));
+    const cards = (visRes.matches || []).map((c) => {
+      const full = productMap.get(c.productId) || {};
+      return {
+        shopId: sid,
+        productId: c.productId,
+        name: c.name || full.name || "Item",
+        cents: Number.isSafeInteger(c.cents) ? c.cents : (full.cents || 0),
+        qty: Number.isSafeInteger(c.qty) ? c.qty : (full.qty ?? 0),
+        category: full.category || "",
+        photo: full.photo || defaultPhotoFor(shop),
+      };
+    });
+    aiState.history.push({
+      role: "ai",
+      text: cards.length
+        ? `Photo match in ${shop.design?.title || shop.name}${detectedTags.length ? ` (${detectedTags.slice(0, 4).join(", ")})` : ""}:`
+        : `No close photo match in ${shop.design?.title || shop.name}. Try typing what you're looking for.`,
+      cards,
+    });
+  } catch {
+    aiState.history.push({ role: "ai", text: "Could not analyze that photo. Try a JPG or PNG image.", cards: [] });
+  } finally {
+    aiState.busy = false;
+    render();
+  }
+}
+
+function shopAiSearchBar(shop, interactive) {
+  if (!interactive) return null;
+  const sid = shop.shopId || shop.id || shop.slug || "shop";
+  const title = shop.design?.title || shop.name || "this shop";
+  const aiState = getShopAiState(sid);
+  const cats = categoriesFor(shop);
+  const suggestions = [
+    cats[0] ? `${cats[0].toLowerCase()} under $250` : "items under $200",
+    cats[1] ? `show me ${cats[1].toLowerCase()}` : "gift ideas",
+    "what is in stock?",
+  ];
+
+  return h("section", {
+    class: `shop-ai-search ${aiState.open ? "is-open" : ""}`,
+    "data-shop-ai-root": sid,
+    "aria-label": `AI search inside ${title}`,
+  }, [
+    h("form", {
+      class: "shop-ai-bar",
+      "data-role": "shop-ai-form",
+      "data-shop-id": sid,
+    }, [
+      h("span", { class: "shop-ai-spark", "aria-hidden": "true" }, ["✦"]),
+      h("input", {
+        type: "search",
+        class: "shop-ai-input",
+        "data-role": "shop-ai-input",
+        "data-shop-id": sid,
+        value: aiState.query || "",
+        placeholder: aiState.history.length
+          ? `Ask a follow-up in ${title}…`
+          : `Ask AI to find items in ${title}… (e.g. "under $200")`,
+        "aria-label": `Ask AI to search items in ${title}`,
+        autocomplete: "off",
+      }),
+      h("label", {
+        class: "shop-ai-photo-btn",
+        title: "Search by photo in this shop",
+      }, [
+        h("span", { "aria-hidden": "true" }, ["📷"]),
+        h("span", { class: "visually-hidden" }, ["Search by photo"]),
+        h("input", {
+          type: "file",
+          accept: "image/*",
+          class: "visually-hidden",
+          "data-role": "shop-ai-photo",
+          "data-shop-id": sid,
+        }),
+      ]),
+      h("button", {
+        type: "submit",
+        class: "shop-ai-submit",
+        disabled: aiState.busy,
+      }, [aiState.busy ? "…" : "Ask AI"]),
+    ]),
+    aiState.open
+      ? h("div", {
+          class: "shop-ai-panel",
+          role: "region",
+          "aria-label": `AI results for ${title}`,
+        }, [
+          h("div", { class: "shop-ai-panel-head" }, [
+            h("span", { class: "shop-ai-panel-title" }, [`AI Shop Search · ${title} only`]),
+            h("div", { class: "shop-ai-panel-actions" }, [
+              aiState.history.length
+                ? h("button", {
+                    type: "button",
+                    class: "chip",
+                    "data-action": "reset-shop-ai",
+                    "data-shop-id": sid,
+                  }, ["New topic"])
+                : null,
+              h("button", {
+                type: "button",
+                class: "chip shop-ai-close",
+                "data-action": "close-shop-ai",
+                "data-shop-id": sid,
+                "aria-label": "Close AI search",
+              }, ["✕"]),
+            ]),
+          ]),
+          aiState.history.length === 0
+            ? h("div", { class: "shop-ai-empty" }, [
+                h("p", { class: "slot-meta" }, [`Search only inside ${title}. Try a quick question or upload a photo:`]),
+                h("div", { class: "shop-ai-chips" }, suggestions.map((prompt) =>
+                  h("button", {
+                    type: "button",
+                    class: "chip",
+                    "data-action": "shop-ai-prompt",
+                    "data-shop-id": sid,
+                    "data-prompt": prompt,
+                  }, [prompt]),
+                )),
+              ])
+            : h("div", { class: "shop-ai-thread" }, aiState.history.slice(-6).map((msg) =>
+                h("div", { class: `shop-ai-msg is-${msg.role}` }, [
+                  h("p", { class: "shop-ai-text" }, [msg.text]),
+                  msg.cards && msg.cards.length
+                    ? h("ul", { class: "shop-ai-results" }, msg.cards.map((card) =>
+                        h("li", { class: "shop-ai-card" }, [
+                          h("img", {
+                            class: "shop-ai-thumb",
+                            src: card.photo,
+                            alt: card.name,
+                            loading: "lazy",
+                          }),
+                          h("div", { class: "shop-ai-card-info" }, [
+                            h("strong", { class: "shop-ai-card-name" }, [card.name]),
+                            h("div", { class: "shop-ai-card-meta" }, [
+                              h("span", { class: "price num" }, [formatHkd(card.cents)]),
+                              h("span", { class: "slot-meta" }, [
+                                card.qty <= 0 ? "Sold out" : card.qty <= 2 ? `Only ${card.qty} left` : `${card.qty} in stock`,
+                              ]),
+                            ]),
+                          ]),
+                          h("div", { class: "shop-ai-card-cta" }, [
+                            h("button", {
+                              type: "button",
+                              class: "chip",
+                              "data-action": "open-product-detail",
+                              "data-shop-id": card.shopId,
+                              "data-product-id": card.productId,
+                            }, ["View"]),
+                            card.qty > 0
+                              ? h("button", {
+                                  type: "button",
+                                  class: "primary",
+                                  "data-action": "quick-add-bag",
+                                  "data-shop-id": card.shopId,
+                                  "data-product-id": card.productId,
+                                }, ["Add to cart"])
+                              : null,
+                          ]),
+                        ]),
+                      ))
+                    : null,
+                ]),
+              )),
+          aiState.busy ? h("p", { class: "slot-meta" }, ["Searching this shop…"]) : null,
+        ])
+      : null,
+  ]);
+}
+
 /* =========================================================
    STOREFRONT ENGINE 1: EDITORIAL HORIZONTAL PHOTO RAIL (Layout-Facing / Apparel)
    ========================================================= */
@@ -1206,6 +1504,7 @@ function tplShowroomRail(shop, interactive) {
       story ? h("p", { class: "showroom-tagline" }, [story]) : null,
     ]),
     coverMedia(shop, title, "rail-cover-wrap"),
+    shopAiSearchBar(shop, interactive),
     h("section", {
       class: "rail-stage",
       "aria-roledescription": "carousel",
@@ -1303,7 +1602,7 @@ function coverMedia(shop, title, className) {
   return h("div", { class: className }, [h("img", { src: heroImg, alt: title })]);
 }
 
-function tplSavorBody(shop, opts = {}) {
+function tplSavorBody(shop, opts = {}, interactive = false) {
   const mirrored = Boolean(opts.mirrored);
   const title = shop.design.title || shop.name;
   const story = (shop.design.story || "").trim();
@@ -1322,6 +1621,7 @@ function tplSavorBody(shop, opts = {}) {
 
   return h("div", { class: "tpl-body savor-theme" }, [
     h("div", { class: `savor-hero ${mirrored ? "is-mirrored" : ""}` }, mirrored ? [mediaCol, copyCol] : [copyCol, mediaCol]),
+    shopAiSearchBar(shop, interactive),
     h("div", { class: "savor-catalog" }, [
       h("div", { class: "local-catalog-head" }, [
         h("h4", {}, [`Featured from ${title}`]),
@@ -1360,7 +1660,7 @@ function tplSavorBody(shop, opts = {}) {
 /* =========================================================
    STOREFRONT ENGINE 3: FULL-BLEED PANORAMIC EDITORIAL (2 Frame Recipes: editorial-banner & editorial-story)
    ========================================================= */
-function tplEditorialBody(shop, opts = {}) {
+function tplEditorialBody(shop, opts = {}, interactive = false) {
   const storyCard = Boolean(opts.storyCard);
   const heroImg = shop.photoUrl === "__none__" ? "" : (shop.photoUrl || shop.preset);
   const title = shop.design.title || shop.name;
@@ -1396,6 +1696,7 @@ function tplEditorialBody(shop, opts = {}) {
               h("p", { class: "about-story-text" }, [story]),
             ]))
       : null,
+    shopAiSearchBar(shop, interactive),
     h("div", { class: "savor-catalog" }, [
       h("div", { class: "local-catalog-head" }, [
         h("h4", {}, ["Curated Editions"]),
@@ -1428,7 +1729,7 @@ function tplEditorialBody(shop, opts = {}) {
 /* =========================================================
    STOREFRONT ENGINE 4: QUICK-SHOP TICKER + INSTANT CATALOG (catalog-first)
    ========================================================= */
-function tplCatalogBody(shop) {
+function tplCatalogBody(shop, interactive = false) {
   const heroImg = shop.photoUrl === "__none__" ? "" : (shop.photoUrl || shop.preset);
   const title = shop.design.title || shop.name;
   const story = (shop.design.story || "").trim();
@@ -1451,6 +1752,7 @@ function tplCatalogBody(shop) {
         ...categoriesFor(shop).map((cat) => h("span", { class: "cat-tag" }, [cat])),
       ]),
     ]),
+    shopAiSearchBar(shop, interactive),
     h("div", { class: "catalog-grid-wrap" }, [
       h("ul", { class: "catalog-grid-4" }, shop.products.map((product) => h("li", { class: "savor-card" }, [
         h("div", { class: "photo-frame ratio-4-3" }, [
@@ -1531,7 +1833,7 @@ function productCard(shop, product, ratioClass = "ratio-4-3") {
   ]);
 }
 
-function tplExtraFrameBody(shop, frameId) {
+function tplExtraFrameBody(shop, frameId, interactive = false) {
   const title = shop.design.title || shop.name;
   const story = (shop.design.story || "").trim();
   const products = shop.products || [];
@@ -1640,7 +1942,10 @@ function tplExtraFrameBody(shop, frameId) {
           story ? h("p", { class: "about-story-text" }, [story]) : null,
           h("p", { class: "slot-meta" }, [shop.design.pickup]),
         ]),
-        h("ul", { class: "savor-grid is-two-col" }, products.map((p) => productCard(shop, p))),
+        h("div", { class: "story-sidebar-main" }, [
+          shopAiSearchBar(shop, interactive),
+          h("ul", { class: "savor-grid is-two-col" }, products.map((p) => productCard(shop, p))),
+        ]),
       ]),
     ]);
   }
@@ -1721,12 +2026,16 @@ function tplExtraFrameBody(shop, frameId) {
 function tplStorefrontBody(shop, interactive) {
   const frameId = normalizeFrameId(shop.design.frame || shop.design.variant || (shop.design.theme === "field" ? "rail-shelf" : "split-left"));
   if (frameId === "rail-shelf") return tplShowroomRail(shop, interactive);
-  if (frameId === "editorial-banner") return tplEditorialBody(shop, { storyCard: false });
-  if (frameId === "editorial-story") return tplEditorialBody(shop, { storyCard: true });
-  if (frameId === "catalog-first") return tplCatalogBody(shop);
-  if (frameId === "split-right") return tplSavorBody(shop, { mirrored: true });
-  if (frameId === "split-left") return tplSavorBody(shop, { mirrored: false });
-  return tplExtraFrameBody(shop, frameId);
+  if (frameId === "editorial-banner") return tplEditorialBody(shop, { storyCard: false }, interactive);
+  if (frameId === "editorial-story") return tplEditorialBody(shop, { storyCard: true }, interactive);
+  if (frameId === "catalog-first") return tplCatalogBody(shop, interactive);
+  if (frameId === "split-right") return tplSavorBody(shop, { mirrored: true }, interactive);
+  if (frameId === "split-left") return tplSavorBody(shop, { mirrored: false }, interactive);
+  const body = tplExtraFrameBody(shop, frameId, interactive);
+  if (frameId !== "story-sidebar" && interactive && body) {
+    body.prepend(shopAiSearchBar(shop, interactive));
+  }
+  return body;
 }
 
 function tplStockBody(shop) {
@@ -2349,7 +2658,7 @@ function openDefaultProductDetail(shopId, productId) {
                 "data-action": "quick-add-bag",
                 "data-shop-id": shop.shopId || shop.id || shopId,
                 "data-product-id": product.productId || product.id,
-              }, ["Order via QR Checkout →"])
+              }, ["Add to cart & Checkout →"])
             : h("button", { type: "button", class: "chip", disabled: true }, ["Currently sold out"]),
           h("button", { type: "button", class: "chip", "data-action": "close-product-detail" }, ["Close"]),
         ]),
@@ -3706,12 +4015,11 @@ function liveShopView() {
     !showStaffBanner
       ? h("div", { class: "customer-shop-bar" }, [
           h("span", { class: "slot-meta" }, [`${shop.design.title || shop.name} · Hosted free by 2003 NGO (HK$0 platform fee)`]),
-          h("div", { class: "actions" }, [
-            h("button", { class: "chip", "data-action": "open-ai-customer" }, ["Ask AI about items ↗"]),
-            !state.session
-              ? h("button", { class: "chip", "data-action": "go-login" }, ["Shop Owner? Sign in"])
-              : null,
-          ]),
+          !state.session
+            ? h("div", { class: "actions" }, [
+                h("button", { class: "chip", "data-action": "go-login" }, ["Shop Owner? Sign in"]),
+              ])
+            : null,
         ])
       : null,
   ]);
@@ -3836,6 +4144,17 @@ function bind() {
         a11yMenu.querySelector("summary")?.focus();
         return;
       }
+      let closedShopAi = false;
+      for (const ai of Object.values(state.shopAiByShop)) {
+        if (ai && ai.open) {
+          ai.open = false;
+          closedShopAi = true;
+        }
+      }
+      if (closedShopAi) {
+        render();
+        return;
+      }
       if (state.aiOpen) {
         state.aiOpen = false;
         render();
@@ -3850,6 +4169,49 @@ function bind() {
     const demoMenu = document.querySelector("#demo-switcher");
     if (demoMenu && demoMenu.open && !demoMenu.contains(e.target)) {
       demoMenu.open = false;
+    }
+    // Close in-shop AI search panel when clicking anywhere outside it (preserve last result)
+    const clickedInsideShopAi = Boolean(e.target.closest && e.target.closest(".shop-ai-search"));
+    const clickedInsideProductModal = Boolean(e.target.closest && e.target.closest("#product-dialog"));
+    if (clickedInsideShopAi && e.target.closest && e.target.closest('[data-role="shop-ai-input"]')) {
+      const inp = e.target.closest('[data-role="shop-ai-input"]');
+      const sid = inp?.dataset?.shopId || "";
+      if (sid) {
+        const aiState = getShopAiState(sid);
+        if (!aiState.open) {
+          aiState.open = true;
+          render();
+          const restored = document.querySelector(`[data-role="shop-ai-input"][data-shop-id="${sid}"]`);
+          if (restored) restored.focus();
+        }
+      }
+      return;
+    }
+    if (!clickedInsideShopAi && !clickedInsideProductModal) {
+      let changed = false;
+      for (const ai of Object.values(state.shopAiByShop)) {
+        if (ai && ai.open) {
+          ai.open = false;
+          changed = true;
+        }
+      }
+      if (changed) render();
+    }
+  });
+  document.addEventListener("focusin", (e) => {
+    const input = e.target && e.target.matches && e.target.matches('[data-role="shop-ai-input"]') ? e.target : null;
+    if (!input) return;
+    const sid = input.dataset.shopId || "";
+    if (!sid) return;
+    const aiState = getShopAiState(sid);
+    if (!aiState.open) {
+      aiState.open = true;
+      render();
+      const restored = document.querySelector(`[data-role="shop-ai-input"][data-shop-id="${sid}"]`);
+      if (restored) {
+        restored.focus();
+        restored.setSelectionRange(restored.value.length, restored.value.length);
+      }
     }
   });
   for (const sz of ["sm", "md", "lg", "xl"]) {
@@ -3940,6 +4302,10 @@ function bind() {
         box.focus();
         box.setSelectionRange(Math.min(selStart, box.value.length), Math.min(selEnd, box.value.length));
       }
+    }
+    if (event.target && event.target.dataset && event.target.dataset.role === "shop-ai-input") {
+      const sid = event.target.dataset.shopId || "";
+      if (sid) getShopAiState(sid).query = event.target.value;
     }
     if (event.target && event.target.id === "theme-search") {
       state.themeSearch = event.target.value;
@@ -4289,6 +4655,13 @@ function onChange(event) {
     state.shopSort = input.value || "featured";
     state.railCat = 0;
     render();
+    return;
+  }
+  if (input.dataset && input.dataset.role === "shop-ai-photo") {
+    const sid = input.dataset.shopId || "";
+    const file = input.files && input.files[0];
+    input.value = "";
+    if (sid && file) runShopAiPhotoSearch(sid, file);
     return;
   }
   if (input.dataset && input.dataset.role === "ai-photo-search") {
@@ -5228,6 +5601,35 @@ function onAction(event) {
     return;
   }
 
+  if (action === "close-shop-ai") {
+    const sid = button.dataset.shopId || "";
+    if (sid) getShopAiState(sid).open = false;
+    render();
+    return;
+  }
+
+  if (action === "reset-shop-ai") {
+    const sid = button.dataset.shopId || "";
+    if (sid) {
+      const aiState = getShopAiState(sid);
+      aiState.history = [];
+      aiState.lastTopicQuery = "";
+      aiState.query = "";
+      aiState.open = true;
+      render();
+      const input = document.querySelector(`[data-role="shop-ai-input"][data-shop-id="${sid}"]`);
+      if (input) input.focus();
+    }
+    return;
+  }
+
+  if (action === "shop-ai-prompt") {
+    const sid = button.dataset.shopId || "";
+    const prompt = button.dataset.prompt || "";
+    if (sid && prompt) runShopAiQuery(sid, prompt);
+    return;
+  }
+
   if (action === "open-product-detail") {
     const shopId = button.dataset.shopId || current()?.id || "";
     const productId = button.dataset.productId || "";
@@ -5381,6 +5783,15 @@ function buildBriefAdvice(rawText) {
 function onSubmit(event) {
   const form = event.target;
   if (!(form instanceof HTMLFormElement)) return;
+
+  if (form.dataset && form.dataset.role === "shop-ai-form") {
+    event.preventDefault();
+    const sid = form.dataset.shopId || "";
+    const input = form.querySelector('[data-role="shop-ai-input"]');
+    const q = (input?.value || "").trim();
+    if (sid && q) runShopAiQuery(sid, q);
+    return;
+  }
 
   if (form.id === "account-profile-form") {
     event.preventDefault();
