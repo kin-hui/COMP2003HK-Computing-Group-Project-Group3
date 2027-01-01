@@ -1078,7 +1078,7 @@ function applyAccountSession(account, { keepView = false } = {}) {
   if (account.role === "owner" && account.shopId && state.shops[account.shopId]) {
     state.active = account.shopId;
     const shop = state.shops[account.shopId];
-    if (!keepView) state.view = shop.onboarded ? "home" : "onboarding";
+    if (!keepView) state.view = defaultOwnerLandingView(shop);
   } else if (account.role === "ngo") {
     if (!keepView) state.view = "shops";
   } else if (account.role === "customer") {
@@ -1231,21 +1231,46 @@ const SLUG_ALIASES = {
   "mud-and-charm": "mudandcharm",
 };
 
+function normalizeRawSlug(slug) {
+  return String(slug || "").split(/[?#]/)[0].trim().replace(/^\/+|\/+$/g, "").toLowerCase();
+}
+
 function resolveCanonicalSlug(slug) {
-  const clean = String(slug || "").split(/[?#]/)[0].trim().replace(/^\/+|\/+$/g, "").toLowerCase();
+  const clean = normalizeRawSlug(slug);
   return SLUG_ALIASES[clean] || clean;
+}
+
+function defaultOwnerLandingView(shop) {
+  if (!shop) return "onboarding";
+  if (shop.published) {
+    state.liveSlug = shop.published.slug || shop.slug;
+    return "live-shop";
+  }
+  if (shop.onboarded || shop.hasCustomContent) {
+    return "design";
+  }
+  return "onboarding";
 }
 
 function findPublishedBySlug(slug) {
   if (typeof slug !== "string" || !slug) return null;
-  const cleanSlug = resolveCanonicalSlug(slug);
-  for (const shop of Object.values(state.shops)) {
-    if (shop.published && shop.published.slug === cleanSlug) return shop.published;
+  const rawSlug = normalizeRawSlug(slug);
+  if (!rawSlug) return null;
+  const canonicalSlug = resolveCanonicalSlug(rawSlug);
+  const shops = Object.values(state.shops);
+  // 1. Exact match against stored published slug (supports legacy localStorage slugs like "/clothy")
+  for (const shop of shops) {
+    if (shop.published && normalizeRawSlug(shop.published.slug) === rawSlug) return shop.published;
   }
-  const shared = sharedStore.getPublishedBySlug(cleanSlug);
+  // 2. Canonical alias match (connects /clothsell, /clothy, /clothysell in either direction)
+  for (const shop of shops) {
+    if (!shop.published) continue;
+    if (resolveCanonicalSlug(shop.published.slug) === canonicalSlug) return shop.published;
+  }
+  const shared = sharedStore.getPublishedBySlug(rawSlug) || sharedStore.getPublishedBySlug(canonicalSlug);
   if (shared) return shared;
   // Trigger non-blocking remote hydration when an external backend is configured
-  sharedStore.hydrateRemoteBySlug(cleanSlug);
+  sharedStore.hydrateRemoteBySlug(canonicalSlug);
   return null;
 }
 
@@ -6871,7 +6896,7 @@ function onAction(event) {
   }
 
   if (action === "demo-switch-customer-shop") {
-    const slug = resolveCanonicalSlug(button.dataset.slug || "clothysell");
+    const slug = normalizeRawSlug(button.dataset.slug || "clothysell") || "clothysell";
     const demoMenu = document.querySelector("#demo-switcher");
     if (demoMenu) demoMenu.open = false;
     const prodDlg = document.querySelector("#product-dialog");
@@ -6926,9 +6951,15 @@ function onAction(event) {
     state.aiOpen = false;
     state.previewShop = null;
     state.tplTab = "storefront";
-    state.view = shop.onboarded ? "home" : "onboarding";
+    state.view = defaultOwnerLandingView(shop);
     syncHash();
-    say(`Switched to Shop Owner studio for ${shop.name}. Customize theme, layout, or products and click Publish.`);
+    say(
+      state.view === "live-shop"
+        ? `Opened your live site for ${shop.name}. Use Customize, Products, or Payment & Publish above to edit.`
+        : state.view === "design"
+          ? `Opened your draft site editor for ${shop.name}. Customize and click Publish when ready.`
+          : `Welcome! Set up your new store (${shop.name}) to start building.`,
+    );
     render();
     return;
   }
