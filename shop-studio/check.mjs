@@ -38,6 +38,12 @@ import {
   resolveOrderTrackingToken,
   deleteCustomerAccount,
 } from "./modules/shared-store.js";
+import {
+  centsFromPrice as catalogCentsFromPrice,
+  createCatalogStore,
+  sanitizeTags,
+  stockQty as catalogStockQty,
+} from "./modules/catalog.js";
 
 /* 1. Core studio helpers */
 assert.deepEqual([...THEMES], ["field", "bloom"]);
@@ -548,4 +554,100 @@ assert.deepEqual(
   "p4",
 );
 
-console.log("shop-studio checks passed (helpers + 17 themes + 16 frames + 2-shop contract + AI capabilities + free AI assistant + phase-1 auth + p5 orders-qr + p6 reports + storefront category/filter/sort + p1/p2/ai readiness + shared-store)");
+/* 10. P3 catalog, stock reservation, sell-by, tags, seller promos */
+assert.equal(catalogCentsFromPrice("148"), 14800);
+assert.equal(catalogCentsFromPrice("80.50"), 8050);
+assert.equal(catalogStockQty("0"), 0);
+assert.equal(catalogStockQty("9999"), 9999);
+assert.equal(catalogStockQty("10000"), null);
+assert.deepEqual(sanitizeTags(["blue", "coastal", "BLUE", "mugs"]), ["blue", "mugs"]);
+
+const catalog = createCatalogStore([
+  {
+    shopId: "shopA",
+    slug: "trailharvest",
+    products: [
+      { productId: "p1", name: "Last Mug", category: "Mugs", cents: 14800, qty: 1, sellBy: "", tags: ["mugs", "coastal"] },
+      { productId: "p2", name: "Expired Berries", category: "Fruit", cents: 6800, qty: 4, sellBy: "2026-12-01", tags: ["produce", "fresh"] },
+    ],
+  },
+  {
+    shopId: "shopB",
+    slug: "noirform",
+    products: [{ productId: "p3", name: "Jacket", category: "Apparel", cents: 42000, qty: 3, sellBy: "", tags: ["apparel"] }],
+  },
+], { today: "2026-12-30" });
+
+const listed = catalog.listPublicProducts("shopA");
+assert.equal(listed.length, 2);
+assert.equal(listed[0].shopId, "shopA");
+assert.equal(listed[0].productId, "p1");
+assert.deepEqual(listed[0].tags, ["mugs"]);
+assert.equal(listed[0].promoBadge, "");
+
+assert.equal(catalog.createProduct(sellerB, "shopA", { name: "Hack", cents: 100, qty: 1 }).code, 403);
+assert.equal(catalog.createProduct(ngoAdmin, "shopA", { name: "Hack", cents: 100, qty: 1 }).code, 403);
+assert.equal(catalog.createProduct(sellerA, "shopA", { name: "Bad price", cents: 10.5, qty: 1 }).code, 400);
+assert.equal(catalog.createProduct(sellerA, "shopA", { name: "Bad stock", cents: 1000, qty: 10000 }).code, 400);
+
+const created = catalog.createProduct(sellerA, "shopA", {
+  name: "Linen Napkin",
+  description: "Stone-washed napkin",
+  category: "Home",
+  cents: 4500,
+  qty: 5,
+  tags: ["handmade", "linen", "not-a-tag"],
+});
+assert.equal(created.ok, true);
+assert.deepEqual(created.product.tags, ["handmade", "linen"]);
+
+const promo = catalog.createSellerPromo(sellerA, "shopA", {
+  title: "Mug week",
+  badge: "10% off mugs",
+  percentOff: 10,
+  productIds: ["p1"],
+});
+assert.equal(promo.ok, true);
+assert.equal(catalog.createSellerPromo(sellerB, "shopA", { title: "Nope", percentOff: 10 }).code, 403);
+const listedAfterPromo = catalog.listPublicProducts("shopA").find((row) => row.productId === "p1");
+assert.equal(listedAfterPromo.promoBadge, "10% off mugs");
+assert.equal(listedAfterPromo.cents, 14800);
+assert.equal(listedAfterPromo.effectiveCents, 13320);
+
+const firstReserve = catalog.reserveStock("shopA", "p1", 1);
+const secondReserve = catalog.reserveStock("shopA", "p1", 1);
+assert.equal(firstReserve.ok, true);
+assert.equal(firstReserve.remainingQty, 0);
+assert.equal(firstReserve.unitCentsSnapshot, 13320);
+assert.equal(secondReserve.ok, false);
+assert.equal(secondReserve.code, 409);
+assert.equal(secondReserve.error, "Insufficient stock or sell-by window expired");
+assert.equal(catalog.getProduct("shopA", "p1").qty, 0);
+
+const updatedP1 = catalog.updateProduct(sellerA, "shopA", "p1", { cents: 20000, qty: 0 });
+assert.equal(updatedP1.ok, true);
+assert.equal(catalog.getProduct("shopA", "p1").cents, 20000);
+assert.equal(firstReserve.unitCentsSnapshot, 13320);
+
+// Targeted promo must reject invalid product IDs and must not become shop-wide when its last target is deleted
+assert.equal(
+  catalog.createSellerPromo(sellerA, "shopA", { title: "Bad targets", percentOff: 20, productIds: ["does-not-exist"] }).code,
+  400,
+);
+assert.equal(catalogCentsFromPrice("HKD 10"), 1000);
+
+const expiredReserve = catalog.reserveStock("shopA", "p2", 1);
+assert.equal(expiredReserve.code, 409);
+assert.equal(catalog.getProduct("shopA", "p2").qty, 4);
+
+const released = catalog.releaseStock("shopA", "p1", 1);
+assert.equal(released.remainingQty, 1);
+
+const stockReport = catalog.listLowStockAndExpiring(sellerA, "shopA");
+assert.equal(stockReport.ok, true);
+assert.equal(stockReport.lowStock.some((row) => row.productId === "p1"), true);
+assert.equal(stockReport.expiring.some((row) => row.productId === "p2" && row.expired), true);
+assert.equal(catalog.listLowStockAndExpiring(sellerB, "shopA").code, 403);
+assert.equal(catalog.listLowStockAndExpiring(ngoAdmin, "shopA").code, 403);
+
+console.log("shop-studio checks passed (helpers + 17 themes + 16 frames + 2-shop contract + AI capabilities + free AI assistant + phase-1 auth + p3 catalog + p5 orders-qr + p6 reports + storefront category/filter/sort + p1/p2/ai readiness + shared-store)");

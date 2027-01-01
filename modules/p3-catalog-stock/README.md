@@ -2,6 +2,11 @@
 
 > **Read [`../../AGENTS.md`](../../AGENTS.md) and [`../../contracts/types-and-events.js`](../../contracts/types-and-events.js) first.**
 
+## AI exposure
+
+- Registered capability: `seller.stockSummary` (read-only, bound to authenticated `actor.shopId`).
+- **not agent-exposed:** product create/edit/delete, stock steppers, sell-by edits, checkbox tag writes, in-shop seller promo writes, `reserveStock`, and `releaseStock`.
+
 ## 1. Owner, Scope & Non-Goals
 - **Owner:** Terry (Member 2)
 - **Owns:** Product CRUD (photos, description, integer HKD cents price, category, stock quantity, perishable **sell-by window**, **checkbox taxonomy tags**), and **in-shop seller promotions**.
