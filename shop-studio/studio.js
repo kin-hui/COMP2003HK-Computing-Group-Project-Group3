@@ -1376,6 +1376,10 @@ function placeShopCartOrder(shop) {
   if (cart.fulfilment === "delivery" && !String(cart.deliveryAddress || "").trim()) {
     return { ok: false, error: "Please enter your delivery address." };
   }
+  const resolvedContact = String(cart.buyerContact || state.session?.email || "").trim();
+  if (cart.fulfilment === "delivery" && !resolvedContact) {
+    return { ok: false, error: "Please enter a phone number or email for delivery updates." };
+  }
   const ownerShop = state.shops[shop.shopId || shop.id] || shop;
   const targetShop = ownerShop.published || shop;
   const reserved = [];
@@ -1410,6 +1414,8 @@ function placeShopCartOrder(shop) {
   const method = cart.payMethod && methods.includes(cart.payMethod) ? cart.payMethod : methods[0];
   const orderId = `ord-${Date.now().toString(36)}`;
   const ref = `NGO-${Math.floor(1000 + Math.random() * 9000)}`;
+  const receiptInput = typeof document !== "undefined" ? document.querySelector(`#cart-receipt-${getShopCartKey(shop)}`) : null;
+  const hasReceipt = Boolean(receiptInput && receiptInput.files && receiptInput.files.length > 0);
   const orderRecord = {
     id: orderId,
     ref,
@@ -1424,12 +1430,16 @@ function placeShopCartOrder(shop) {
     method,
     fulfilment: cart.fulfilment === "delivery" ? `Seller Delivery (${cart.deliveryAddress.trim()})` : `Free Pickup (${shop.design?.pickup || "Neighbourhood pickup"})`,
     buyerName: cart.buyerName?.trim() || state.session?.displayName || "Guest Customer",
-    buyerContact: cart.buyerContact?.trim() || state.session?.email || "",
-    status: "receipt_uploaded",
+    buyerContact: resolvedContact,
+    status: hasReceipt ? ORDER_STATUSES.RECEIPT_UPLOADED : ORDER_STATUSES.UNPAID,
     createdAt: new Date().toISOString(),
   };
   if (ownerShop && Array.isArray(ownerShop.pendingOrders)) {
     ownerShop.pendingOrders.unshift(orderRecord);
+  }
+  if (ownerShop) {
+    if (!Array.isArray(ownerShop.orders)) ownerShop.orders = [];
+    ownerShop.orders.unshift(orderRecord);
   }
   const trackingToken = createOrderTrackingToken(orderTrackingTokens, orderRecord);
   const checkedOutIds = new Set(selectedRows.map((r) => String(r.productId)));
@@ -2570,6 +2580,7 @@ function tplCartBody(shop, interactive = true) {
                 ? h("img", { class: "qr-upload-img qr-live-img", src: shop.design.qrPhotoUrl, alt: `${title} ${activeMethod} payment QR` })
                 : qrGraphic(`${title} · ${activeMethod}`),
               h("p", { class: "slot-meta" }, [shop.design.payCodeNote || `Scan to pay via ${activeMethod} and include your order ref.`]),
+              h("p", { class: "slot-meta" }, ["Stock is reserved when you click Confirm & Place Order."]),
             ]),
           ]),
           h("div", { class: "cart-card" }, [
