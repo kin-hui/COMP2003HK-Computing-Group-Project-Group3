@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="studio.css?v=61" />
+    <link rel="stylesheet" href="studio.css?v=62" />
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
@@ -23,36 +23,8 @@
         <button type="button" id="ai-open" class="ai-trigger-btn" aria-expanded="false" aria-controls="ai-drawer">AI Helper</button>
         <div id="session-bar" class="session-bar"></div>
         <details class="demo-switcher" id="demo-switcher">
-          <summary id="demo-switcher-label" aria-label="Switch NGO demo identity view">Demo View ▾</summary>
-          <div class="demo-pop" role="region" aria-label="Switch demo identity">
-            <p class="a11y-label">Switch identity (NGO live demo)</p>
-            <button type="button" class="demo-role-btn" data-action="demo-switch" data-demo-mode="guest">
-              <strong>Customer (Guest)</strong>
-              <span>External buyer · zero studio controls</span>
-            </button>
-            <button type="button" class="demo-role-btn" data-action="demo-switch" data-demo-mode="customer">
-              <strong>Customer (Signed in)</strong>
-              <span>Alex Wong · My Account &amp; order history</span>
-            </button>
-            <button type="button" class="demo-role-btn" data-action="demo-switch" data-demo-mode="owner-clothy">
-              <strong>Shop Owner · Clothy &amp; Oak</strong>
-              <span>Customize /clothysell theme, layout &amp; stock</span>
-            </button>
-            <button type="button" class="demo-role-btn" data-action="demo-switch" data-demo-mode="owner-mud">
-              <strong>Shop Owner · Mud &amp; Charm</strong>
-              <span>Customize /mudandcharm theme, layout &amp; stock</span>
-            </button>
-            <button type="button" class="demo-role-btn" data-action="demo-switch" data-demo-mode="ngo">
-              <strong>2003 NGO Admin</strong>
-              <span>Partner directory only · 403 on private sales</span>
-            </button>
-            <hr class="a11y-sep" />
-            <p class="a11y-label">Jump to live demo shop</p>
-            <div class="demo-shop-links">
-              <button type="button" class="chip" data-action="switch-live" data-slug="clothysell">/clothysell</button>
-              <button type="button" class="chip" data-action="switch-live" data-slug="mudandcharm">/mudandcharm</button>
-            </div>
-          </div>
+          <summary id="demo-switcher-label" aria-label="Switch view between Customer, Shop Owner, and Admin">View: Customer ▾</summary>
+          <div class="demo-pop" id="demo-pop" role="region" aria-label="Switch view"></div>
         </details>
         <details class="a11y-menu" id="a11y-menu">
           <summary aria-label="Display and eyesight accessibility options">Aa</summary>
@@ -102,6 +74,6 @@
     <noscript>
       <p>Turn on JavaScript to use the sample studio. Nothing is saved either way.</p>
     </noscript>
-    <script type="module" src="studio.js?v=61"></script>
+    <script type="module" src="studio.js?v=62"></script>
   </body>
 </html>

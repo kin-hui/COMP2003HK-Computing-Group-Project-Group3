@@ -559,6 +559,7 @@ button.live-shop-pill.is-current {
   min-block-size: 2.75rem;
   inline-size: 100%;
   display: grid;
+  justify-content: start;
   justify-items: start;
   gap: 1px;
   padding: var(--space-xs) var(--space-sm);
@@ -4766,6 +4767,31 @@ html.js button.rollover-pill,
     inline-size: auto;
     max-block-size: calc(100dvh - 5.5rem);
   }
+}
+.demo-section {
+  display: grid;
+  gap: var(--space-2xs);
+}
+.demo-sub-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+}
+.demo-section-hint {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.demo-store-list {
+  display: grid;
+  gap: var(--space-2xs);
+}
+.req-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
 }
 .selected-qr-item {
   border-inline-start: 4px solid var(--accent);
