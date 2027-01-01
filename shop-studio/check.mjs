@@ -14,6 +14,8 @@ import {
   evaluatePublishReadiness,
   extractPhotoSearchKeywords,
   classifyRgbToColorTag,
+  decideCartAdd,
+  decideCartQty,
 } from "./studio.js";
 import {
   FRAME_RECIPES,
@@ -650,4 +652,19 @@ assert.equal(stockReport.expiring.some((row) => row.productId === "p2" && row.ex
 assert.equal(catalog.listLowStockAndExpiring(sellerB, "shopA").code, 403);
 assert.equal(catalog.listLowStockAndExpiring(ngoAdmin, "shopA").code, 403);
 
-console.log("shop-studio checks passed (helpers + 17 themes + 16 frames + 2-shop contract + AI capabilities + free AI assistant + phase-1 auth + p3 catalog + p5 orders-qr + p6 reports + storefront category/filter/sort + p1/p2/ai readiness + shared-store)");
+/* 11. Product cart add / qty / stock / sell-by rules */
+const cartMug = { name: "Speckled Mug", qty: 2, sellBy: "", cents: 14800 };
+assert.equal(decideCartAdd(cartMug, 0, 1).ok, true);
+assert.equal(decideCartAdd(cartMug, 0, 1).qty, 1);
+assert.equal(decideCartAdd(cartMug, 1, 1).qty, 2);
+assert.equal(decideCartAdd(cartMug, 2, 1).ok, false);
+assert.equal(decideCartAdd({ ...cartMug, qty: 0 }, 0, 1).error, "Currently sold out.");
+assert.equal(decideCartAdd({ ...cartMug, sellBy: "2020-01-01" }, 0, 1).error, "This item is past its sell-by date.");
+assert.equal(decideCartAdd(cartMug, 0, 1.5).ok, false);
+assert.equal(decideCartQty(cartMug, 2).ok, true);
+assert.equal(decideCartQty(cartMug, 3).ok, false);
+assert.equal(decideCartQty(cartMug, 3).qty, 2);
+assert.equal(decideCartQty(cartMug, 0).remove, true);
+assert.equal(decideCartQty({ ...cartMug, sellBy: "2020-01-01" }, 1).ok, false);
+
+console.log("shop-studio checks passed (helpers + 17 themes + 16 frames + 2-shop contract + AI capabilities + free AI assistant + phase-1 auth + p3 catalog + p5 orders-qr + p6 reports + storefront category/filter/sort + p1/p2/ai readiness + shared-store + product cart rules)");

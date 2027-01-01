@@ -4729,6 +4729,12 @@ dialog.inspect-dialog.product-dialog {
   font-weight: 700;
   color: var(--ink);
 }
+.product-qv-qty {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+}
 @media (max-width: 680px) {
   .product-qv {
     grid-template-columns: 1fr;
